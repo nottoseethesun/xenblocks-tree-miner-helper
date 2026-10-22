@@ -1,0 +1,19 @@
+# Everything below is installed by the README's Install steps or created by
+# running the miner. None of it belongs in this repository.
+
+# The NVIDIA CUDA toolkit (cuda-12.8/), and any scratch folder for its installer
+/cuda-*/
+# The CUDA installer itself, if a download is left behind
+/cuda_*_linux.run
+
+# TreeMiner's source, a git clone of its own, with its build output
+/tree_miner/
+
+# vcpkg, a git clone of its own, and the libraries it builds
+/vcpkg/
+/vcpkg-cache/
+
+# The miner's runtime state: the journal of finds (their keys and hashes, and
+# your wallet address), the saved difficulty, logs, the console's address and
+# any config.txt
+/run/

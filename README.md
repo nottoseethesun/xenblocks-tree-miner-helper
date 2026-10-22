@@ -1,0 +1,443 @@
+# XenBlocks Tree Miner Helper — Local GPU Setup
+
+## Overview
+
+XenBlocks Tree Miner Helper is a self-contained setup for building and running
+[TreeMiner](https://github.com/TreeCityWes/tree_miner), a GPU miner for
+[XenBlocks](https://xenblocks.io) on X1 Network, on an NVIDIA GPU under Linux.
+
+XenBlocks is a proof-of-work protocol. The miner computes Argon2id hashes on
+the GPU at a memory cost the XenBlocks server sets for the whole network, the
+_difficulty_. A hash that contains `XEN11` is a block, credited to your wallet
+address once the server accepts it. TreeMiner saves every find to a journal on
+disk before sending it, so finds made while the server is down are kept and
+sent when it comes back.
+
+This repository holds two scripts, which build and run the miner, and their
+docs. The [Install](#install) steps put everything else the miner needs into
+the same folder: the CUDA toolkit, vcpkg and the libraries it builds, and
+TreeMiner's source. Git ignores all of it. Only Ninja comes from Homebrew. The
+setup needs no `apt` or `sudo`, leaves the NVIDIA driver alone, and changes no
+shell configuration; see
+[Minimal System Footprint](docs/architecture.md#minimal-system-footprint).
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Prerequisites](#prerequisites)
+- [Install](#install)
+- [Start Mining](#start-mining)
+  - [Before the First Run](#before-the-first-run)
+  - [What to Expect](#what-to-expect)
+  - [Stopping](#stopping)
+- [Optimize Mining](#optimize-mining)
+  - [Choosing the Right Difficulty Level](#choosing-the-right-difficulty-level)
+  - [Limiting GPU Usage](#limiting-gpu-usage)
+- [Monitoring](#monitoring)
+  - [The Console](#the-console)
+  - [Published Stats Pages](#published-stats-pages)
+- [Update](#update)
+- [Uninstall](#uninstall)
+- [Configure](#configure)
+  - [Console Settings](#console-settings)
+- [Test](#test)
+- [Security and Privacy](#security-and-privacy)
+- [Architecture and Engineering References](#architecture-and-engineering-references)
+- [Road Map](#road-map)
+- [License](#license)
+
+---
+
+## Prerequisites
+
+- An NVIDIA GPU with a driver that supports CUDA 12.8 or newer. `nvidia-smi`
+  shows the highest CUDA version a driver supports.
+- 64-bit Linux with the system C++ compiler (`g++`), CMake 3.18 or newer, and
+  the tools vcpkg expects: `git`, `curl`, `zip`, `unzip`, `tar` and
+  `pkg-config`. OpenSSL's build also uses `perl` and `make`.
+- [Homebrew](https://brew.sh/) at its default Linux location,
+  `/home/linuxbrew/.linuxbrew`, for Ninja.
+- About 11 GB of disk: 8.7 GB for the CUDA toolkit and 2 GB for vcpkg, plus
+  about 5 GB more for the CUDA installer while it runs.
+- An EVM wallet address, the kind that starts with `0x`, to credit. Only the
+  public address: the miner never needs a private key or seed phrase.
+
+---
+
+## Install
+
+**Step One** — Get this project, and run every later step from its folder:
+
+```bash
+git clone https://github.com/nottoseethesun/xenblocks-tree-miner-helper.git
+cd xenblocks-tree-miner-helper
+```
+
+**Step Two** — Get TreeMiner's source:
+
+```bash
+git clone https://github.com/TreeCityWes/tree_miner.git
+```
+
+**Step Three** — Install Ninja:
+
+```bash
+brew install ninja
+```
+
+**Step Four** — Install the CUDA 12.8 toolkit into `cuda-12.8/`. Homebrew
+has no CUDA, so this uses NVIDIA's installer, for the toolkit only and without
+`sudo`. Check the download against NVIDIA's MD5 before running it:
+
+```bash
+curl -LO https://developer.download.nvidia.com/compute/cuda/12.8.1/local_installers/cuda_12.8.1_570.124.06_linux.run
+md5sum cuda_12.8.1_570.124.06_linux.run   # must print e281945bf4ea42788db29457ebc1e6ae
+sh cuda_12.8.1_570.124.06_linux.run --silent --toolkit --no-man-page --nox11 \
+    --toolkitpath="$PWD/cuda-12.8"
+rm cuda_12.8.1_570.124.06_linux.run
+```
+
+The installer also adds three Nsight launchers to your app menu, in
+`~/.local/share/applications/`: `nsight.desktop`, `nsight-compute.desktop`
+and `nsight-systems.desktop`. Delete them if you don't want them. Its attempts
+to write system folders fail harmlessly without `sudo`; see
+[CUDA 12.8 Toolkit](docs/engineering.md#cuda-128-toolkit).
+
+**Step Five** — Install vcpkg, the C++ library manager, as a full clone:
+
+```bash
+git clone https://github.com/microsoft/vcpkg.git vcpkg
+./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+```
+
+**Step Six** — Build the miner and run its tests:
+
+```bash
+./build-treeminer.sh
+```
+
+The first build also compiles TreeMiner's C++ libraries, which takes a few
+minutes; later builds reuse them from `vcpkg-cache/`. The miner lands in
+`tree_miner/build/bin/xenblocksMiner`. Why a script instead of the plain
+`cmake` commands in TreeMiner's docs:
+[A Brew-Free Build Environment](docs/engineering.md#a-brew-free-build-environment).
+
+---
+
+## Start Mining
+
+```bash
+./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90
+```
+
+> **Note:** `--totalDevFee` counts in thousandths, not percent, so `50` means
+> 5% to the developer: 50 of every 1,000 GPU batches are mined for the
+> developer address built into the miner. `10` would be 1%, and leaving the
+> flag out keeps every batch for you. The miner confirms the setting at
+> startup: `Devfee set at 50/1000.`
+
+Then open the console at <http://127.0.0.1:42069>; see
+[Monitoring](#monitoring).
+
+- `--totalDevFee 50` is the 5% developer fee from the note above; where it
+  goes is in [Developer Fee](docs/engineering.md#developer-fee).
+- `--gpu-duty 90` keeps the GPU about 90% busy; see
+  [Limiting GPU Usage](#limiting-gpu-usage). Leave it out for full speed.
+
+Other miner flags go after the address too, for example `--display terminal`
+for a full-screen terminal view. Every flag is in
+[Miner Flags](docs/project-commands.md#miner-flags).
+
+### Before the First Run
+
+1. **Check that the XenBlocks server answers.**
+   `curl -m 10 http://xenblocks.io/difficulty` should print a number, such as
+   `{"difficulty":"10000"}`. The miner keeps the last difficulty it was given
+   in `run/difficulty.cache` and starts from it after a restart, but the very
+   first run has none yet. If the server doesn't answer then, the miner works
+   at a fallback difficulty of 42,069 until it does, which costs extra work
+   per hash whenever the live difficulty is lower.
+2. **Use your address exactly as your wallet shows it, in mixed case.** The
+   miner accepts only the EIP-55 checksummed form, and rejects the same
+   address in all lowercase. Copy and paste it rather than typing it.
+3. **Know that stats are shared.** The miner also sends a stats report every
+   60 seconds to woodyminer.com, the stats service of Woody Miner, which
+   TreeMiner is forked from. It carries your address, a machine id, your
+   hashrate and GPU details. Add `--donotupload` to turn it off.
+
+### What to Expect
+
+Each hash uses as many KiB of memory as the difficulty, so a GPU's hashrate
+falls in proportion as the difficulty rises. On average:
+
+```text
+XNM blocks per hour ≈ hashrate (H/s) × 3,600 ÷ 13.1 million
+```
+
+For example, an NVIDIA GeForce RTX 4050 Laptop GPU hashes at about 8,100 H/s
+at difficulty 10,000, which works out to about 2.2 blocks an hour. To measure
+your own GPU, see
+[Checks and Diagnostics](docs/project-commands.md#checks-and-diagnostics).
+How the server sets the difficulty, and what it means for your odds, is in
+[Difficulty Mechanics](docs/architecture.md#difficulty-mechanics). If the GPU
+also drives your display and the desktop stutters while mining, see
+[Desktop Responsiveness](docs/engineering.md#desktop-responsiveness).
+
+### Stopping
+
+Press Ctrl+C in the miner's terminal. The miner stops cleanly. Finds the
+server has not yet confirmed stay in `run/treeminer-journal.db` and go out on
+the next run.
+
+---
+
+## Optimize Mining
+
+### Choosing the Right Difficulty Level
+
+The network sets the difficulty, and nothing you do lowers it. What you can
+choose is the memory cost your miner hashes at. The server accepts a find only
+if that cost is at or above the network's difficulty when the find arrives.
+The odds of a find are the same for every hash at every memory cost, so no
+level is luckier than another: a lower cost hashes faster, and a higher one
+hashes slower but keeps finds valid if the difficulty climbs. TreeMiner offers
+three choices:
+
+| Choice | Flags | When it fits |
+| --- | --- | --- |
+| Follow the live difficulty | none; the default | The server is up. Every find counts as soon as it is made, and no hash costs more than it must. |
+| Add headroom while finds wait | `--difficultyMarginMode auto` | The server has outages. It costs nothing while the server is healthy. While the server is unreachable or finds are queued, it hashes up to 5,000 KiB above the last known difficulty, in 1,000 KiB steps, so waiting finds still count if the difficulty climbs before they are sent. |
+| Lock a level | `--lockMiningDiff N` | You expect the difficulty to come back to `N`. Below the live difficulty it hashes faster, but its finds wait, earning nothing, until the difficulty falls to `N`. Above it, every find counts at once, but each hash costs more. |
+
+To decide:
+
+1. **Start with the default.** It needs no forecast, and every find counts at
+   once.
+2. **Add `--difficultyMarginMode auto` for unattended mining.** It costs extra
+   work only while finds are waiting to be sent.
+3. **Treat a lock as a bet.** Every 5 minutes the server moves the difficulty
+   up by at most 1,000 or down by as much as 2,000, chasing about 70 blocks a
+   minute across the network. So it falls fast when miners leave and climbs
+   slowly when they arrive. A lock below the live level pays only if the
+   difficulty returns to it soon and often. For example, with the network at
+   12,000, a lock at 10,000 hashes about 20% faster, but none of its finds
+   count until the difficulty is back down to 10,000. Watch
+   `curl -s http://xenblocks.io/difficulty` for a few days before betting on a
+   level. To hedge, `--cudaStreams 2 --lockLiveLanes 1` keeps one of the GPU's
+   two work streams on the live difficulty while the other mines the lock.
+4. **Judge a choice over days, not hours.** Chance alone swings hourly results
+   widely; see [Luck](docs/architecture.md#luck).
+
+How the difficulty itself works is in
+[Difficulty Mechanics](docs/architecture.md#difficulty-mechanics).
+
+### Limiting GPU Usage
+
+TreeMiner has no usage limit of its own, so `run-treeminer.sh` adds one:
+`--gpu-duty PERCENT` runs the miner for that share of every 10 seconds and
+pauses it for the rest. `--gpu-duty 90` mines for 9 seconds and rests for 1,
+which keeps the GPU about 90% busy and a little cooler, at about 10% less
+hashing. `nvidia-smi dmon` shows the GPU's use every second.
+
+The console and the miner's server traffic freeze during each pause. That does
+no harm at 90%, but at low percentages the pauses last several seconds, and a
+request to the server may time out and be tried again. Why the pauses are this
+long, and why this setup doesn't use a power cap:
+[Limiting GPU Usage](docs/engineering.md#limiting-gpu-usage).
+
+---
+
+## Monitoring
+
+### The Console
+
+While the miner runs, its console is at <http://127.0.0.1:42069>. It shows
+the hashrate, the difficulty, the finds so far, the queue of finds waiting to
+be sent, the XenBlocks server's state and each GPU's telemetry, all live. The
+miner prints the console's address when it starts, and writes it to
+`run/dashboard.url`.
+
+The miner serves the console itself, so there is no separate server to manage:
+
+- **Start it** by starting the miner, as under [Start Mining](#start-mining).
+- **Stop it** by stopping the miner with Ctrl+C.
+- **Check it** with `curl -s http://127.0.0.1:42069/healthz`, which prints
+  `{"ok":true}` while the console is up.
+- **Read it as JSON** at <http://127.0.0.1:42069/stats>. Every route is listed
+  under [The Console](docs/architecture.md#the-console).
+
+With `--gpu-duty` below 100, the console pauses along with the miner for part
+of every 10 seconds. To change the console's address or port, see
+[Console Settings](#console-settings) under Configure.
+
+The miner's terminal is another view: `--display terminal` swaps its
+scrolling log for a full-screen one, and `tail -F run/log0.txt run/log1.txt`
+follows the log of key events, such as each find.
+
+### Published Stats Pages
+
+| Page | Run by | What it shows |
+| --- | --- | --- |
+| [HashHead](https://www.hashhead.io/) | TreeMiner's developer | TreeMiner's home page, with a TreeMiner console panel and a search box for the XenBlocks leaderboard. |
+| [Woody Miner stats](https://woodyminer.com/stat/) | Woody Miner, which TreeMiner is forked from | The stats reports miners upload every 60 seconds. TreeMiner's docs point here to check a rig's status; your miner's reports go here unless you mine with `--donotupload`. |
+| [XenBlocks Explorer](https://explorer.xenblocks.io/) | XenBlocks | The network's leaderboard and block search. |
+
+---
+
+## Update
+
+Stop the miner, then:
+
+```bash
+git -C tree_miner pull
+./build-treeminer.sh
+```
+
+If the build then stops with a vcpkg error about its baseline, the new
+TreeMiner wants newer libraries than this copy of vcpkg knows about. Update
+vcpkg and build again:
+
+```bash
+git -C vcpkg pull
+./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+./build-treeminer.sh
+```
+
+An update never touches `run/`, so the journal, the saved difficulty and any
+settings carry over. If a build ever looks wrong, or this folder has been moved
+or renamed, `./build-treeminer.sh --fresh` starts again from an empty build
+folder.
+
+---
+
+## Uninstall
+
+**Step One** — With the miner running, check that no finds are waiting to be
+sent: see
+[Checking for Unsent Finds](docs/project-commands.md#checking-for-unsent-finds).
+Deleting `run/` deletes any that are.
+
+**Step Two** — Stop the miner with Ctrl+C.
+
+**Step Three** — Delete this folder, and Ninja if nothing else uses it:
+
+```bash
+cd ..
+rm -rf xenblocks-tree-miner-helper
+brew uninstall ninja
+```
+
+The setup changes nothing else on the system, apart from what the CUDA
+installer leaves behind: its log, `/tmp/cuda-installer.log`, and the Nsight
+launchers described under [Install](#install), if you kept them.
+
+---
+
+## Configure
+
+`run-treeminer.sh` adds these settings unless you pass your own after the
+address:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `--totalDevFee` | `0` | As in TreeMiner's README. The fee is in thousandths of GPU batches: `10` gives the developers 1%, and `50` gives them 5%. |
+| `--journalPath` | `run/treeminer-journal.db` | One known place for the journal. |
+| `--dashboard-bind` | `127.0.0.1` | Only the machine running the miner can open the console. The miner's own default, `0.0.0.0`, opens it to your network. |
+
+It always runs the miner from `run/`, with `--execute`. Its own option,
+`--gpu-duty`, defaults to 100, full speed; see
+[Limiting GPU Usage](#limiting-gpu-usage). Everything else is the miner's own
+default, including the stats upload described under
+[Before the First Run](#before-the-first-run). The miner can also read
+settings from `run/config.txt`; see
+[The run Folder](docs/architecture.md#the-run-folder).
+
+### Console Settings
+
+Under `run-treeminer.sh` the console listens on `127.0.0.1:42069`. Two miner
+flags change that; pass them after the address:
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `--dashboard-port N` | `42069` | The port the console listens on. Pick another if a different program already uses 42069. |
+| `--dashboard-bind IP` | `127.0.0.1` from the script; `0.0.0.0` in the miner itself | The network address it listens on. `0.0.0.0` opens the console, which has no login, to every network the machine is on. |
+
+To watch the console from another computer without opening it to the network,
+tunnel over SSH from that computer, then open <http://127.0.0.1:42069> there:
+
+```bash
+ssh -L 42069:127.0.0.1:42069 <miner host>
+```
+
+---
+
+## Test
+
+`./build-treeminer.sh` runs TreeMiner's test suites after every build. To
+check the GPU without mining (that its hashes match the CPU's, and how fast it
+is), see
+[Checks and Diagnostics](docs/project-commands.md#checks-and-diagnostics).
+
+---
+
+## Security and Privacy
+
+- **Public address only.** The miner needs your wallet's public address and
+  nothing else. Never give it, or anyone, a private key or seed phrase.
+- **Console on the local machine only.** The console has no login, so
+  `run-treeminer.sh` keeps it on `127.0.0.1`.
+- **What leaves the machine.** Difficulty checks and finds go to the XenBlocks
+  server, over plain HTTP as its API requires. A stats report goes to
+  woodyminer.com every 60 seconds unless you pass `--donotupload`. Details:
+  [What Leaves the Machine](docs/architecture.md#what-leaves-the-machine).
+- **TreeMiner's service installer is not part of this setup.** The installer
+  in `tree_miner/treeminer/deploy/` needs `sudo` and disables unrelated
+  services, and its unit file runs the developer's own paths and wallet
+  address. See the [Road Map](#road-map).
+
+---
+
+## Architecture and Engineering References
+
+**For how the pieces fit** — the minimal-footprint principle, the toolchain
+that builds the miner, the running miner with its journal and console, the
+servers it talks to, and how the difficulty works — see
+**[`docs/architecture.md`](docs/architecture.md)**.
+
+**For engineering details** — how each component is installed and why, the
+decisions behind the build, how to validate a build, and troubleshooting —
+see **[`docs/engineering.md`](docs/engineering.md)**.
+
+**For every command** — the two scripts, the miner's flags, the checks and
+the hash tools — see
+**[`docs/project-commands.md`](docs/project-commands.md)**.
+
+TreeMiner's own documentation is in `tree_miner/`: its
+[README](tree_miner/README.md), its design authority
+[`PLAN.md`](tree_miner/treeminer/PLAN.md), and its
+[CUDA tuning guide](tree_miner/treeminer/docs/CUDA_TUNING.md).
+
+---
+
+## Road Map
+
+Ideas only; none of them is done.
+
+| Item | Description |
+| --- | --- |
+| Restart after a crash | `run-treeminer.sh` runs the miner with `--execute`, as TreeMiner's README does, so nothing restarts it after a crash. Without `--execute` the program supervises itself and restarts the miner after an abnormal exit. A systemd user service could do the same and also start the miner at login, without `sudo`. TreeMiner's own `deploy/install-treeminer-service.sh` is not a fit: it needs `sudo`, disables other services (ComfyUI and Ollama among them), and its `treeminer.service` names the developer's user, paths and wallet address. |
+| Desktop responsiveness | Measure whether a smaller `--batchSize` keeps the desktop smooth while mining, and what it costs in hashrate. |
+
+---
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for the
+full text.
+
+The software the install steps fetch keeps its own license, and none of it is
+part of this repository:
+
+- TreeMiner: MIT, in `tree_miner/LICENSE`.
+- vcpkg: MIT, in `vcpkg/LICENSE.txt`.
+- The CUDA toolkit: NVIDIA's license, in `cuda-12.8/EULA.txt`.
