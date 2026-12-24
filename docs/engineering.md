@@ -343,96 +343,24 @@ nothing, so a find made in a test run is never sent.
 
 ### Pre-Merge Checks
 
-`./bin/dev/pre-merge-checks.sh` runs four checks. GitHub runs the same script
-on every pull request and every push to `main`
-(`.github/workflows/pre-merge-checks.yml`), and shows its summary on the run's
-page. A repository ruleset makes it a required check: a pull request can merge
-into `main` only once it passes. The repository's admins can override that on
-a pull request.
-
-| Check | Version | What it checks |
-| --- | --- | --- |
-| ShellCheck | 0.12.0 | every shell script, with all of its checks at every severity |
-| actionlint | 1.7.12 | every GitHub workflow, with ShellCheck on their `run:` steps |
-| zizmor | 1.33.1 | every GitHub workflow, for security problems of high severity |
-| secretlint | 11.7.1 | every text file Git tracks or would add, for secrets such as access tokens, API keys and private keys, with its recommended rules (`.secretlintrc.json`) |
-
-The workflow checks and the secret scan are
-[lp-ranger](https://github.com/nottoseethesun/lp-ranger)'s, at its settings.
-lp-ranger checks shell code only in its workflows' `run:` steps, through
-actionlint; here ShellCheck also runs on the scripts themselves.
-
-Each tool is its project's own release program for Linux on x86_64, pinned in
-the script by version and SHA-256. The first run downloads them into
-`.check-tools/`, which Git ignores, and keeps a download only if it and the
-program in it have their pinned SHA-256; every run checks each program again
-before running it. All four checks run even when one fails, and the exit
-status is 1 if any did. To move a tool to a new version, change its pin: the
-version, the download's URL and SHA-256 from the release, and the program's
-SHA-256.
+`./bin/dev/pre-merge-checks.sh` runs ShellCheck, actionlint and zizmor on the
+shell scripts and GitHub workflows, and secretlint's secret scan on every
+text file, each tool pinned by version and SHA-256. GitHub runs the same
+script on every pull request and every push to `main`, and a pull request can
+merge into `main` only once it passes. What each check runs, how the tools
+are fetched and pinned, and how to move one to a new version:
+[Pre-Merge Checks](test-and-checks-details.md#pre-merge-checks).
 
 ### The LXD Startup Test
 
-`./bin/dev/test-startup-in-lxd.sh` checks that the README's
-[User](../README.md#user) install works on a fresh machine, and that the miner
-then starts up normally. The machine is an LXD container running Ubuntu 24.04,
-with this computer's NVIDIA GPU passed through as a CDI device. The test needs
-the README's [Developer](../README.md#developer) install: LXD 5.21 or newer,
-with the current user in the `lxd` group, and the NVIDIA driver.
-
-**Setup.** The test follows the README's Prerequisites and User install in
-the container, as its `ubuntu` user. In place of Step One's clone, it copies
-in this folder's files, those Git tracks or would add, so it tests changes not
-yet pushed. The first run downloads the 5.1 GB CUDA installer into
-`.lxd-test-cache/`, once, and compiles everything, which takes a while. A
-setup that stops part way resumes where it stopped. `--fresh` deletes the
-container and starts again, and `--delete` deletes it.
-
-**The check.** The test then copies this folder's files in again, starts the
-miner with `./bin/end-user/run-treeminer.sh`, lets it mine for 20 seconds
-after its console comes up, and stops it with Ctrl+C (SIGINT). It passes when:
-
-- the log shows the test's address and developer fee, the GPU passing its
-  self-test, the console on `127.0.0.1` and a hashrate above zero, with no
-  `ERROR`, `FATAL` or `WARN` line apart from the miner's difficulty readings;
-- the console's `/stats` shows a hashrate above zero, the server up, no
-  durability failure, and the difficulty the server gave;
-- the miner exits cleanly;
-- the traffic the container sent fits
-  [What Leaves the Machine](architecture.md#what-leaves-the-machine): DNS
-  lookups of `xenblocks.io` and `woodyminer.com`, plain-HTTP requests to
-  `xenblocks.io` for `/difficulty`, `/verify` and `/get_block`, HTTPS to
-  `woodyminer.com`, and nothing else: no other connection, UDP packet or
-  ping. A `/difficulty` request must be answered, and the stats service's
-  name must be looked up.
-
-The check passes over the network's own housekeeping: ARP, DHCP, multicast,
-IPv6 neighbor discovery, the errors the network sends back, and the resolver
-trying a name again with the container's search domain on the end, as
-`xenblocks.io.lxd`. When the container has no IPv6 route out, the miner's
-first try at `woodyminer.com`, over IPv6, gets an "unreachable" error back,
-and it then connects over IPv4.
-
-After setup, a run takes under a minute. The miner's log and the captured
-traffic are kept in `.lxd-test-cache/last-check/`, and the container is
-stopped at the end.
-
-**Whose address.** By default the miner mines for the project owner's address,
-at a developer fee of 1000/1000. At that fee every GPU batch is hashed for the
-developer address built into the miner, the one TreeMiner kept from Woody
-Miner (see [Developer Fee](#developer-fee)), and a find is credited to the
-address it was hashed for. So whoever runs the test, nothing is credited to
-the owner. To test another address or fee, give them as for the run script:
-`./bin/dev/test-startup-in-lxd.sh 0xYourAddress --totalDevFee 50`. At a fee of
-N, N of every 1000 batches are hashed for the developer address, and the rest
-for the test's address. The address must be checksummed: the miner refuses any
-other, and the test then shows the end of its log. The stats report names the
-test's address, with the container's machine id.
-
-**The GPU.** The build's tests and the startup check need the GPU's memory.
-When a miner is running on this computer, the test stops before each of them,
-says so, and exits with status 3; stop the miner and run the test again, and
-it picks up from there.
+`./bin/dev/test-startup-in-lxd.sh` follows the README's
+[User](../README.md#user) install on a fresh Ubuntu 24.04 in an LXD container
+with this computer's GPU. Then it runs the miner for 20 seconds, and checks
+its log, its console, and its traffic against
+[What Leaves the Machine](architecture.md#what-leaves-the-machine). It needs
+the README's [Developer](../README.md#developer) install. The container, its
+setup, what passes, whose address the miner mines for, and what to do when it
+fails: [The LXD Startup Test](test-and-checks-details.md#the-lxd-startup-test).
 
 ---
 

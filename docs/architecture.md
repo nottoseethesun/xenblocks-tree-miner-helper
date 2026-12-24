@@ -138,7 +138,8 @@ the server, upload stats and serve the console.
 ```text
 xenblocks-tree-miner-helper/
 ├── README.md               ← start here
-├── docs/                   ← architecture, engineering, project commands
+├── docs/                   ← architecture, engineering, project commands,
+│                             tests and checks
 ├── bin/
 │   ├── end-user/           ← for mining
 │   │   ├── build-treeminer.sh              ← builds and tests the miner
@@ -226,7 +227,7 @@ assembles a report but sends nothing, the MQTT platform mode stays off unless
 started with `--platform-mode`, and the older proof-of-work sender
 (`PowSubmitter`) is never called. The console only answers requests. The LXD
 startup test checks a freshly installed miner's traffic against this table;
-see [The LXD Startup Test](engineering.md#the-lxd-startup-test).
+see [The LXD Startup Test](test-and-checks-details.md#the-lxd-startup-test).
 
 The XenBlocks API is plain HTTP, so its requests can be read anywhere along
 the network path. They carry no secrets, but a find is worth taking on the
@@ -489,7 +490,7 @@ can't produce finds the server would reject.
   private keys. It is one of the pre-merge checks, which run locally with
   `./bin/dev/pre-merge-checks.sh` and on GitHub for every pull request and
   every push to `main`, so a secret is caught before it merges; see
-  [Pre-Merge Checks](engineering.md#pre-merge-checks).
+  [Pre-Merge Checks](test-and-checks-details.md#pre-merge-checks).
 - **Console on the local machine.** The script binds the console to
   `127.0.0.1`. The miner's default, `0.0.0.0`, would open it to every network
   the machine is on. To view it from another computer, tunnel over SSH

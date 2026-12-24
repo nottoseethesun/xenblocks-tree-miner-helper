@@ -185,11 +185,12 @@ newgrp lxd
 lxd init --minimal
 ```
 
-**Step Four** — Run the checks; [Test](#test) says what each one covers:
+**Step Four** — Run every check;
+[Test and Checks Details](docs/test-and-checks-details.md) says what each one
+covers:
 
 ```bash
-./bin/dev/pre-merge-checks.sh
-./bin/dev/test-startup-in-lxd.sh
+./bin/dev/pre-merge-checks.sh && ./bin/dev/test-startup-in-lxd.sh
 ```
 
 The pre-merge checks run on x86-64 Linux and install nothing: their first run
@@ -503,32 +504,14 @@ ssh -L 42069:127.0.0.1:42069 <miner host>
 
 ## Test
 
-`./bin/end-user/build-treeminer.sh` runs TreeMiner's test suites after every
-build. To check the GPU without mining (that its hashes match the CPU's, and
-how fast it is), see
-[Checks and Diagnostics](docs/project-commands.md#checks-and-diagnostics).
+The tests and other checks need the extended [Developer](#developer) install.
+To run them all:
 
-Two more checks, in `bin/dev/`, are for changes to this project, and need
-the [Developer](#developer) install:
+```bash
+./bin/dev/pre-merge-checks.sh && ./bin/dev/test-startup-in-lxd.sh
+```
 
-- `./bin/dev/pre-merge-checks.sh` runs ShellCheck on the shell scripts,
-  actionlint and zizmor on the GitHub workflows, and secretlint's secret scan
-  on every text file. GitHub runs it on every pull request and every push to
-  `main`, and a pull request can merge only once it passes.
-- `./bin/dev/test-startup-in-lxd.sh` follows the [User](#user) install on a
-  fresh Ubuntu 24.04 in an LXD container with this computer's GPU. Then it
-  starts the miner, and checks its log, its console and the network traffic
-  it sends. After the first run, which installs everything, it takes under a
-  minute. By default the miner runs at a 100% developer fee, so every find is
-  credited to the developer address built into the miner
-  ([Developer Fee](docs/engineering.md#developer-fee)). To test your own
-  address and fee, give them as you would to the run script:
-
-  ```bash
-  ./bin/dev/test-startup-in-lxd.sh 0xYourAddress --totalDevFee 50
-  ```
-
-Details: [Validating a Build](docs/engineering.md#validating-a-build).
+Details: [Test and Checks Details](docs/test-and-checks-details.md).
 
 ---
 
@@ -565,6 +548,10 @@ see **[`docs/engineering.md`](docs/engineering.md)**.
 **For every command** — the three scripts, the miner's flags, the checks, the
 hash tools and the developer commands — see
 **[`docs/project-commands.md`](docs/project-commands.md)**.
+
+**For this project's tests and checks** — how each is set up, what it checks,
+and what to do when one fails — see
+**[`docs/test-and-checks-details.md`](docs/test-and-checks-details.md)**.
 
 TreeMiner's own documentation is in `tree_miner/`: its
 [README](tree_miner/README.md), its design authority
