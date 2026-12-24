@@ -195,40 +195,55 @@ the next run.
 
 ### Choosing the Right Difficulty Level
 
-The network sets the difficulty, and nothing you do lowers it. What you can
-choose is the memory cost your miner hashes at. The server accepts a find only
-if that cost is at or above the network's difficulty when the find arrives.
-The odds of a find are the same for every hash at every memory cost, so no
-level is luckier than another: a lower cost hashes faster, and a higher one
-hashes slower but keeps finds valid if the difficulty climbs. TreeMiner offers
-three choices:
+Mine at the difficulty the server gives. That is TreeMiner's default, so add
+no difficulty flags.
 
-| Choice | Flags | When it fits |
-| --- | --- | --- |
-| Follow the live difficulty | none; the default | The server is up. Every find counts as soon as it is made, and no hash costs more than it must. |
-| Add headroom while finds wait | `--difficultyMarginMode auto` | The server has outages. It costs nothing while the server is healthy. While the server is unreachable or finds are queued, it hashes up to 5,000 KiB above the last known difficulty, in 1,000 KiB steps, so waiting finds still count if the difficulty climbs before they are sent. |
-| Lock a level | `--lockMiningDiff N` | You expect the difficulty to come back to `N`. Below the live difficulty it hashes faster, but its finds wait, earning nothing, until the difficulty falls to `N`. Above it, every find counts at once, but each hash costs more. |
+Two numbers go by the name difficulty. The server sets one for the whole
+network: the lowest memory cost a find can be hashed at and still count. In
+December 2026 it is 10,000. The other is the memory cost your miner hashes at,
+which follows the server's number unless a flag sets it. Three facts make
+following the server the best choice:
 
-To decide:
+- **Every hash has the same odds of being a block,** whatever memory cost it
+  is made at.
+- **A higher memory cost makes each hash slower.** A cost 10% higher means
+  about 9% fewer hashes, so about 9% fewer blocks.
+- **A find counts only if its memory cost is at or above the server's
+  difficulty when the find reaches the server.** Below it, the find waits,
+  earning nothing. Above it, the find counts, but took longer to make. How the
+  server can tell is in
+  [When a Find Still Counts](docs/architecture.md#when-a-find-still-counts).
 
-1. **Start with the default.** It needs no forecast, and every find counts at
-   once.
-2. **Add `--difficultyMarginMode auto` for unattended mining.** It costs extra
-   work only while finds are waiting to be sent.
-3. **Treat a lock as a bet.** Every 5 minutes the server moves the difficulty
-   up by at most 1,000 or down by as much as 2,000, chasing about 70 blocks a
-   minute across the network. So it falls fast when miners leave and climbs
-   slowly when they arrive. A lock below the live level pays only if the
-   difficulty returns to it soon and often. For example, with the network at
-   12,000, a lock at 10,000 hashes about 20% faster, but none of its finds
-   count until the difficulty is back down to 10,000. Watch
-   `curl -s http://xenblocks.io/difficulty` for a few days before betting on a
-   level. To hedge, `--cudaStreams 2 --lockLiveLanes 1` keeps one of the GPU's
-   two work streams on the live difficulty while the other mines the lock.
-4. **Judge a choice over days, not hours.** Chance alone swings hourly results
-   widely; see [Luck](docs/architecture.md#luck).
+For example, an NVIDIA GeForce RTX 4050 Laptop GPU at full speed, with the
+server at 10,000:
 
-How the difficulty itself works is in
+| Memory cost | Hashrate | XNM blocks an hour | Do the finds count? |
+| --- | --- | --- | --- |
+| 9,000 | about 9,000 H/s | about 2.5 | No: the server's floor is 10,000 |
+| 10,000, the server's | about 8,100 H/s | about 2.2 | Yes, all of them |
+| 11,000 | about 7,400 H/s | about 2.0 | Yes, and they would still count if the difficulty rose to 11,000 |
+
+TreeMiner has two flags for hashing at another memory cost, both described in
+[Headroom and Locking](docs/architecture.md#headroom-and-locking):
+
+- `--lockMiningDiff N` hashes at `N`. Below the server's number it hashes
+  faster, but its finds count only once the difficulty falls to `N`, so a lock
+  below the floor of 10,000 never pays.
+- `--difficultyMarginMode auto` hashes above the server's number while finds
+  wait to be sent, so they still count if the difficulty climbs meanwhile. It
+  costs nothing while the server is healthy.
+
+Neither helps under the server's current rules. The difficulty sits at its
+floor of 10,000, and it climbs only once the whole network finds more than 84
+blocks a minute, about ten times its pace in December 2026, and then by at
+most 1,000 every 50 minutes. Even then, TreeMiner keeps any find the
+difficulty overtakes and sends it once the difficulty comes back down.
+
+Look again only if `curl -s http://xenblocks.io/difficulty` starts showing
+numbers above 10,000. If it does and the server has outages,
+`--difficultyMarginMode auto` is the one to consider. Judge any change over
+days, not hours: chance alone swings hourly results widely; see
+[Luck](docs/architecture.md#luck). How the server sets the difficulty is in
 [Difficulty Mechanics](docs/architecture.md#difficulty-mechanics).
 
 ### Limiting GPU Usage
@@ -387,7 +402,9 @@ is), see
 - **Console on the local machine only.** The console has no login, so
   `run-treeminer.sh` keeps it on `127.0.0.1`.
 - **What leaves the machine.** Difficulty checks and finds go to the XenBlocks
-  server, over plain HTTP as its API requires. A stats report goes to
+  server, over plain HTTP as its API requires. The server credits a find to
+  whichever account sends it first, so anyone who can read that traffic could
+  claim a find by sending it ahead of you. A stats report goes to
   woodyminer.com every 60 seconds unless you pass `--donotupload`. Details:
   [What Leaves the Machine](docs/architecture.md#what-leaves-the-machine).
 - **TreeMiner's service installer is not part of this setup.** The installer

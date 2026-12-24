@@ -35,6 +35,7 @@ the pieces fit together in this setup.
   - [What Difficulty Changes](#what-difficulty-changes)
   - [How the Server Sets It](#how-the-server-sets-it)
   - [Your Share of the Network](#your-share-of-the-network)
+  - [What a Block Pays](#what-a-block-pays)
   - [Luck](#luck)
   - [When a Find Still Counts](#when-a-find-still-counts)
   - [Headroom and Locking](#headroom-and-locking)
@@ -210,7 +211,11 @@ started with `--platform-mode`, and the older proof-of-work sender
 (`PowSubmitter`) is never called. The console only answers requests.
 
 The XenBlocks API is plain HTTP, so its requests can be read anywhere along
-the network path. They carry nothing secret.
+the network path. They carry no secrets, but a find is worth taking on the
+way. The server credits a find to the account named in the first request that
+brings it, and never checks that account against the address in the find's
+salt, so anyone who can read the traffic could send your find first under
+their own address.
 
 ---
 
@@ -218,24 +223,33 @@ the network path. They carry nothing secret.
 
 Difficulty sets how much work each hash costs, not how likely a hash is to
 win. The XenBlocks server raises and lowers it to hold the whole network near
-a fixed pace of blocks per minute. That makes the difficulty a gauge of the
-network's total mining power, and each miner earns roughly its share of that
-power.
+a fixed pace of blocks per minute, but never below a floor of 10,000. Above
+the floor, the difficulty is a gauge of the network's total mining power, and
+each miner earns roughly its share of that power. At the floor, where it has
+been since at least October 2026, a miner's blocks depend only on its own
+hashrate. Nothing in the rules depends on the date: the difficulty follows the
+network alone.
 
 The server-side rules below come from XenBlocks' open-source server code,
-`jacklevin74/xenminer` at commit `779aa37`, as traced line by line in
-TreeMiner's research notes, `tree_miner/docs/01-xenminer-reference.md`. The
-live server may have been tuned since. The block rules match TreeMiner's own
-code, and the reward schedule comes from XenBlocks' docs as summarized in
-`tree_miner/docs/04-official-docs-ecosystem.md`. The example measurements come
-from an NVIDIA GeForce RTX 4050 Laptop GPU (6 GB).
+`jacklevin74/xenminer` at commit `32a97c7` (November 2026). Its commit
+`bc80853`, "Sync node0 live", made the repository match the code the live
+server runs. TreeMiner's research notes,
+`tree_miner/docs/01-xenminer-reference.md`, trace the earlier commit `779aa37`
+line by line; where the two differ, this section says so. The block rules
+match TreeMiner's own code. The reward schedule comes from the server's
+`make_cache.py`; XenBlocks' docs, summarized in
+`tree_miner/docs/04-official-docs-ecosystem.md`, describe the same halvings as
+yearly. The example measurements come from an NVIDIA GeForce RTX 4050 Laptop
+GPU (6 GB), and the network's pace from the live server in December 2026.
 
 ### Blocks Are Patterns in Random Hashes
 
 Each attempt hashes a random key with Argon2id, using your wallet address as
-the salt, so every hash is made for one address. Time cost and parallelism are
-fixed at 1; only the memory cost changes. The 64-byte result is written as 86
-base64 characters, and a block is a pattern in them:
+the salt. The salt doesn't tie a find to your address, though: the server
+checks only that it looks like an address, and credits the account the
+request names ([What Leaves the Machine](#what-leaves-the-machine)). Time cost
+and parallelism are fixed at 1; only the memory cost changes. The 64-byte
+result is written as 86 base64 characters, and a block is a pattern in them:
 
 | Block | Rule | Odds |
 | --- | --- | --- |
@@ -270,46 +284,63 @@ XNM blocks per hour ≈ hashrate (H/s) × 3,600 ÷ 13.1 million
 ### How the Server Sets It
 
 ```text
-every 60 s    measure the network's pace: blocks per minute over its last 300 blocks
-every 300 s   compare that pace with the target of 70 blocks a minute
-                faster than 84 a minute     →  difficulty + 1,000
-                slower than 61 a minute
-                (56 from :55 to :05)        →  difficulty − 2,000
-                otherwise                   →  no change
-              the difficulty never goes below 100
+every 60 s      measure the network's pace: blocks per minute over its last 300 blocks
+every 3,000 s   compare that pace with the target of 70 blocks a minute
+(50 minutes)      faster than 84 a minute     →  difficulty + 1,000
+                  slower than 61 a minute
+                  (56 from :55 to :05)        →  difficulty − 2,000
+                  otherwise                   →  no change
+                the difficulty never goes below 10,000
 ```
 
 Miners read the result from `GET /difficulty`; TreeMiner asks every 10
 seconds ([Difficulty Updates](#difficulty-updates)). The steps are lopsided:
-the difficulty can climb at most 12,000 an hour but can fall 24,000 an hour.
+every 50 minutes the difficulty can climb at most 1,000 but can fall 2,000.
+The research notes trace commit `779aa37`, from March 2026, which compared
+every 300 seconds and let the difficulty fall as low as 100; the live server
+moved to the rules above sometime before November 2026.
 
 The pace is measured from when blocks reach the server, so a burst of queued
-finds arriving at once reads as a fast network and can push the difficulty up
-a step. TreeMiner's research notes give this as one reason to pace the sending
-of queued finds.
+finds arriving at once reads as a fast network. If the server compares while
+the burst lasts, the difficulty goes up a step. TreeMiner's research notes give
+this as one reason to pace the sending of queued finds.
 
 ### Your Share of the Network
 
-Because the server holds the pace near 70 blocks a minute, the whole network
-finds about 4,200 XNM blocks an hour at any difficulty. The difficulty settles
-wherever the network's total hashing just keeps that pace, so it rises and
-falls with the network's total mining power. Mining power here is hashrate ×
-difficulty, the memory a miner works through each second, which stays about
-the same for a given GPU at any difficulty. At 10,000 the network has about
-nine times the power that held it at 1,100.
-
-A miner's expected blocks are its share of that power:
+Above the floor, the server holds the pace near 70 blocks a minute, so the
+whole network finds about 4,200 XNM blocks an hour at any difficulty. The
+difficulty settles wherever the network's total hashing just keeps that pace,
+so it rises and falls with the network's total mining power. Mining power here
+is hashrate × difficulty, the memory a miner works through each second, which
+stays about the same for a given GPU at any difficulty. A miner's expected
+blocks are its share of that power:
 
 ```text
 your blocks per hour ≈ 4,200 × your mining power ÷ the network's mining power
 ```
 
-The example GPU's 2.2 blocks an hour at 10,000 is about 1 in 1,900 of the
-network's 4,200, so at that point the network is doing the work of roughly
-1,900 such GPUs. For a given GPU a lower difficulty is always better: it means
-less competition, not easier blocks. Each block's reward is set by a yearly
-schedule, 10 XNM a block in the first year and halving each year, not by the
-difficulty.
+At the floor, the server can't lower the difficulty to speed the network up,
+so the pace falls short of the target instead, and a miner's blocks no longer
+depend on anyone else's. In December 2026 the network found 8 to 9 blocks a
+minute, about 500 an hour, at the floor of 10,000. The example GPU's 2.2
+blocks an hour there come from its own hashrate alone and are about 1 in 230
+of the network's blocks, so the network was doing the work of roughly 230 such
+GPUs. The difficulty leaves the floor only once the network finds more than
+84 blocks a minute, about ten times as many.
+
+For a given GPU a lower difficulty is always better: it means less
+competition, not easier blocks.
+
+### What a Block Pays
+
+A block's reward depends on its number, not on the difficulty or the date. An
+XNM block paid 10 XNM in the first epoch, and the reward halves each epoch. The
+server's `make_cache.py` starts epoch 2 after block 29,818,420 and epoch 3 at
+block 63,158,400, so an XNM block pays 2.5 XNM in December 2026, and no later
+epoch is coded yet. XenBlocks' docs call the halvings yearly because an epoch
+takes about a year at 70 blocks a minute; a slower network takes longer to
+fill one. A super block also pays 1 X.BLK, and a XUNI block pays 1 XUNI;
+neither halves.
 
 ### Luck
 
@@ -330,7 +361,12 @@ longer averages compare fairly with the rules of thumb above.
 On `POST /verify` the server applies one difficulty rule: the memory cost
 written into the hash, the `m=` in `$argon2id$v=19$m=10000,t=1,p=1$...`, must
 be at or above the current difficulty. Otherwise it answers 401, "Hash does
-not contain 'm=…'". It checks no timestamps. So:
+not contain 'm=…'". The server can trust the `m=`: it reruns Argon2id on the
+find's key with the parameters written in the hash, and rejects the find if
+the result differs. Argon2 feeds the memory cost into its very first step, so
+a hash made at any other memory cost never matches. A find carries no time,
+so the server checks no timestamps and compares with the difficulty when the
+find arrives. So:
 
 - A find stays valid, however long it waits, until the difficulty climbs above
   the memory cost it was hashed at, and it becomes valid again if the
@@ -351,13 +387,15 @@ Three TreeMiner settings mine at a memory cost other than the live difficulty:
 
 | Setting | What it does | Trade-off |
 | --- | --- | --- |
-| `--difficultyMarginMode fixed` | Mines `--difficultyMargin` KiB (default 1,000) above the live difficulty. | Finds survive a climb while they wait, and every hash costs a little more. Each 1,000 KiB of headroom covers at least 5 minutes of the fastest climb. |
+| `--difficultyMarginMode fixed` | Mines `--difficultyMargin` KiB (default 1,000) above the live difficulty. | Finds survive a climb while they wait, and every hash costs a little more. Each 1,000 KiB of headroom covers at least 50 minutes of the fastest climb. |
 | `--difficultyMarginMode auto` | Adds no headroom while the server is healthy. While the server is unreachable or finds are queued, it ramps the headroom up in steps of `--difficultyMargin` KiB, to at most `--difficultyMarginMax` (default 5,000). | Pays for headroom only while finds may have to wait. |
-| `--lockMiningDiff N` | Mines every hash at memory cost `N`, ignoring any margin. `--lockLiveLanes K` keeps `K` CUDA streams per GPU on the live difficulty. | While the network is above `N`, it hashes faster than miners on the live difficulty, but its finds park until the difficulty falls to `N`. While the network is below `N`, it hashes slower, and its finds count at once. A bet on where the difficulty will go. |
+| `--lockMiningDiff N` | Mines every hash at memory cost `N`, ignoring any margin. `--lockLiveLanes K` keeps `K` CUDA streams per GPU on the live difficulty; `--cudaStreams 2 --lockLiveLanes 1`, for example, hedges by keeping one of a GPU's two streams there. | While the network is above `N`, it hashes faster than miners on the live difficulty, but its finds park until the difficulty falls to `N`. While the network is below `N`, it hashes slower, and its finds count at once. A bet on where the difficulty will go, and a sure loss below the server's floor of 10,000. |
 
-All three are off by default, and `run-treeminer.sh` sets none of them. How
-to choose among them is in the README's
-[Choosing the Right Difficulty Level](../README.md#choosing-the-right-difficulty-level).
+All three are off by default, and `run-treeminer.sh` sets none of them. While
+the difficulty sits at its floor, none of them helps: it can't fall to a lower
+lock, and it climbs only if the network grows about tenfold. The README's
+[Choosing the Right Difficulty Level](../README.md#choosing-the-right-difficulty-level)
+recommends the default.
 
 ---
 
