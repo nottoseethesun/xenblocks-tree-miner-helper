@@ -396,12 +396,20 @@ after its console comes up, and stops it with Ctrl+C (SIGINT). It passes when:
 - the console's `/stats` shows a hashrate above zero, the server up, no
   durability failure, and the difficulty the server gave;
 - the miner exits cleanly;
-- every packet the container sent fits
+- the traffic the container sent fits
   [What Leaves the Machine](architecture.md#what-leaves-the-machine): DNS
   lookups of `xenblocks.io` and `woodyminer.com`, plain-HTTP requests to
   `xenblocks.io` for `/difficulty`, `/verify` and `/get_block`, HTTPS to
-  `woodyminer.com`, and nothing else. A `/difficulty` request must be
-  answered, and the stats service's name must be looked up.
+  `woodyminer.com`, and nothing else: no other connection, UDP packet or
+  ping. A `/difficulty` request must be answered, and the stats service's
+  name must be looked up.
+
+The check passes over the network's own housekeeping: ARP, DHCP, multicast,
+IPv6 neighbor discovery, the errors the network sends back, and the resolver
+trying a name again with the container's search domain on the end, as
+`xenblocks.io.lxd`. When the container has no IPv6 route out, the miner's
+first try at `woodyminer.com`, over IPv6, gets an "unreachable" error back,
+and it then connects over IPv4.
 
 After setup, a run takes under a minute. The miner's log and the captured
 traffic are kept in `.lxd-test-cache/last-check/`, and the container is

@@ -17,15 +17,16 @@
 #   - the log shows the address, the 1000/1000 developer fee, the GPU passing
 #     its self-test, the console starting and a hashrate above zero, and no
 #     ERROR, FATAL or WARN line apart from the miner's difficulty readings;
-#   - the console's /stats shows a hashrate above zero, the server up, and the
-#     difficulty the XenBlocks server gave;
+#   - the console's /stats shows a hashrate above zero, the server up, no
+#     durability failure, and the difficulty the XenBlocks server gave;
 #   - the miner exits cleanly;
 #   - everything the container sent matches "What Leaves the Machine" in
 #     docs/architecture.md: DNS lookups of xenblocks.io and woodyminer.com,
 #     plain-HTTP requests to xenblocks.io for /difficulty, /verify and
 #     /get_block, the stats report over HTTPS to woodyminer.com, and nothing
-#     else. A /difficulty request must be answered, and the stats report's
-#     host must be looked up.
+#     else: no other connection, UDP packet or ping. A /difficulty request
+#     must be answered, and the stats report's host must be looked up. The
+#     network's own housekeeping isn't counted (see check_traffic).
 # After setup, a run takes under a minute. The container is stopped at the end,
 # and the miner's log and the captured traffic are copied to
 # .lxd-test-cache/last-check/.
@@ -128,7 +129,7 @@ miners_outside() {
 }
 
 # True, after saying why, when a miner outside the container holds the GPU.
-# $1 names what needs the GPU.
+# $1 names the step that needs the GPU.
 gpu_busy() {
     local miners
     miners=$(miners_outside)
@@ -137,8 +138,9 @@ gpu_busy() {
     fi
     echo "A miner is running on this computer:"
     echo "$miners"
-    echo "$1 needs the GPU's memory, which the miner holds. Stop the miner with"
-    echo "Ctrl+C in its terminal, then run this again; it picks up from here."
+    echo "The next step, $1, needs the GPU's memory, which the miner holds. Stop"
+    echo "the miner with Ctrl+C in its terminal, then run this again; it picks up"
+    echo "from here."
 }
 
 # Downloads the CUDA installer into the cache once, and keeps it only if its
@@ -395,14 +397,17 @@ miner_log() {
 }
 
 # Prints the given fields of each captured packet that matches a display
-# filter, one packet per line, the fields separated by |.
+# filter, one packet per line, the fields separated by |. ICMP and ICMPv6
+# error messages and redirects are left out: each carries a copy of the packet
+# it answers, which would otherwise count as sent again.
 packets() {
     local filter=$1 field args=()
     shift
     for field in "$@"; do
         args+=(-e "$field")
     done
-    as_root tshark -r "$CHECK_DIR/traffic.pcap" -n -Y "$filter" \
+    as_root tshark -r "$CHECK_DIR/traffic.pcap" -n \
+        -Y "($filter) && !(icmp.type in {3, 4, 5, 11, 12}) && !(icmpv6.type in {1, 2, 3, 4, 137})" \
         -T fields -E separator='|' "${args[@]}" 2>/dev/null
 }
 
@@ -420,7 +425,8 @@ check_log() {
     rate=$({ grep -oE '^[0-9]+\.[0-9] kH/s' <<<"$log" || true; } |
         awk '{ rate = $1 } END { print rate + 0 }')
     expect "log: hashing at $rate kH/s" above_zero "$rate"
-    unexpected=$(grep -E 'ERROR|FATAL|WARN' <<<"$log" | grep -vF 'WARN DIFFICULTY ' || true)
+    unexpected=$(grep -E 'ERROR|FATAL|WARN' <<<"$log" |
+        grep -vE '[[:space:]]WARN[[:space:]]+DIFFICULTY[[:space:]]' || true)
     expect "log: no ERROR, FATAL or WARN line apart from difficulty readings" test -z "$unexpected"
     if [[ -n $unexpected ]]; then
         local lines
@@ -438,7 +444,7 @@ check_console() {
         fail "console: /stats answered"
         return 0
     fi
-    summary=$(as_root jq -r '"\(.recentHashrate) \(.difficulty) \(.serverState) \(.fatalDurabilityFailure)"' \
+    summary=$(as_root jq -r '"\(.recentHashrate | floor) \(.difficulty) \(.serverState) \(.fatalDurabilityFailure)"' \
         <<<"$stats") || summary="? ? ? ?"
     read -r rate difficulty state fatal <<<"$summary"
     expect "console: /stats shows $rate H/s" above_zero "$rate"
@@ -450,9 +456,11 @@ check_console() {
 
 # Records whether everything the container sent matches "What Leaves the
 # Machine", and that the miner asked the server for the difficulty and looked
-# up the stats service.
+# up the stats service. The network's own housekeeping isn't counted: ARP,
+# IPv6 neighbor discovery, the errors the network sends back, and the
+# resolver's tries with the container's search domains on the end.
 check_traffic() {
-    local queries answers syns requests responses hellos udp
+    local queries answers syns requests responses hellos udp pings
     if ! queries=$(packets 'dns.flags.response == 0' dns.qry.name) ||
         ! answers=$(packets 'dns.flags.response == 1' dns.qry.name dns.a dns.aaaa) ||
         ! syns=$(packets 'tcp.flags.syn == 1 && tcp.flags.ack == 0' ip.dst ipv6.dst tcp.dstport) ||
@@ -460,17 +468,28 @@ check_traffic() {
         ! responses=$(packets http.response http.response_for.uri http.response.code) ||
         ! hellos=$(packets 'tls.handshake.type == 1' tcp.dstport tls.handshake.extensions_server_name) ||
         ! udp=$(packets 'udp && !dns && !dhcp && !dhcpv6 && !(ip.dst == 224.0.0.0/4) && !(ipv6.dst == ff00::/8)' \
-            ip.dst ipv6.dst udp.dstport); then
+            ip.dst ipv6.dst udp.dstport) ||
+        ! pings=$(packets 'icmp.type == 8 || icmpv6.type == 128' ip.dst ipv6.dst); then
         fail "network: read the captured traffic"
         return 0
     fi
 
-    local unexpected=() looked_up name
+    local unexpected=() looked_up name base domain searches=()
     looked_up=$(sort -u <<<"$queries")
     expect "network: looked up $SERVER" grep -qxF "$SERVER" <<<"$looked_up"
     expect "network: looked up $STATS, for the stats report" grep -qxF "$STATS" <<<"$looked_up"
+    # When a name has no IPv6 address, the resolver also tries it with the
+    # container's search domains appended, such as xenblocks.io.lxd, which
+    # LXD's own DNS server answers. Those count as the same lookup.
+    # shellcheck disable=SC2016  # $1 and $i are awk's
+    mapfile -t searches < <(as_root awk '$1 == "search" { for (i = 2; i <= NF; i++) print $i }' \
+        /etc/resolv.conf || true)
     while read -r name; do
-        if [[ -n $name && $name != "$SERVER" && $name != "$STATS" ]]; then
+        base=$name
+        for domain in "${searches[@]}"; do
+            base=${base%."$domain"}
+        done
+        if [[ -n $name && $base != "$SERVER" && $base != "$STATS" ]]; then
             unexpected+=("DNS lookup of $name")
         fi
     done <<<"$looked_up"
@@ -537,7 +556,14 @@ check_traffic() {
         fi
     done <<<"$udp"
 
-    expect "network: nothing else left the container" test "${#unexpected[@]}" -eq 0
+    # Pings too: a program can send them without root.
+    while IFS='|' read -r dst4 dst6; do
+        if [[ -n $dst4$dst6 ]]; then
+            unexpected+=("Ping to ${dst4:-$dst6}")
+        fi
+    done <<<"$pings"
+
+    expect "network: no other connection, UDP packet or ping" test "${#unexpected[@]}" -eq 0
     if ((${#unexpected[@]} > 0)); then
         echo "Unexpected traffic:"
         printf '    %s\n' "${unexpected[@]}" | sort -u
@@ -629,11 +655,11 @@ main() {
     setup_step cuda "the CUDA 12.8 toolkit (Step Four)" install_cuda "$cache"
     setup_step vcpkg "vcpkg (Step Five)" install_vcpkg
     setup_step compile "compiling the miner (Step Six, without its tests)" compile_miner
-    if gpu_busy "The build's tests"; then
+    if gpu_busy "the build's tests"; then
         exit 3
     fi
     setup_step build "building and testing the miner (Step Six)" build_and_test
-    if gpu_busy "The startup check"; then
+    if gpu_busy "the startup check"; then
         exit 3
     fi
 

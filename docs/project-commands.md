@@ -168,7 +168,7 @@ For changes to this project; mining needs neither of them.
 | Command | Flags | Description | Example |
 | --- | --- | --- | --- |
 | `./bin/dev/pre-merge-checks.sh` | `--help`/`-h` | Run ShellCheck, actionlint, zizmor and secretlint, the checks GitHub runs on every pull request and every push to `main`. The first run downloads their pinned programs into `.check-tools/`. Exits with status 1 if any check fails. See [Pre-Merge Checks](engineering.md#pre-merge-checks). | `./bin/dev/pre-merge-checks.sh` |
-| `./bin/dev/test-startup-in-lxd.sh` | `--fresh`, `--delete`, `--help`/`-h` | Follow the Install steps in an LXD container with this computer's GPU, then run the miner for 20 seconds and check its log, its console and every packet it sends. `--fresh` deletes the container and sets it up again; `--delete` deletes it. Exit status: 0 passed, 1 failed, 2 bad usage, 3 a miner on this computer holds the GPU. See [The LXD Startup Test](engineering.md#the-lxd-startup-test). | `./bin/dev/test-startup-in-lxd.sh` · `./bin/dev/test-startup-in-lxd.sh --fresh` · `./bin/dev/test-startup-in-lxd.sh --delete` |
+| `./bin/dev/test-startup-in-lxd.sh` | `--fresh`, `--delete`, `--help`/`-h` | Follow the Install steps in an LXD container with this computer's GPU, then run the miner for 20 seconds and check its log, its console and the network traffic it sends. `--fresh` deletes the container and sets it up again; `--delete` deletes it. Exit status: 0 passed, 1 failed, 2 bad usage, 3 a miner on this computer holds the GPU. See [The LXD Startup Test](engineering.md#the-lxd-startup-test). | `./bin/dev/test-startup-in-lxd.sh` · `./bin/dev/test-startup-in-lxd.sh --fresh` · `./bin/dev/test-startup-in-lxd.sh --delete` |
 
 ---
 

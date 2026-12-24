@@ -454,8 +454,8 @@ Two more checks, in `bin/dev/`, are for changes to this project:
   starts the miner with a 100% developer fee, so every find is credited to
   the developer address built into the miner
   ([Developer Fee](docs/engineering.md#developer-fee)), and checks its log,
-  its console and every packet it sends. After the first run, which installs
-  everything, it takes under a minute.
+  its console and the network traffic it sends. After the first run, which
+  installs everything, it takes under a minute.
 
 Details: [Validating a Build](docs/engineering.md#validating-a-build).
 
