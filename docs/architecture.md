@@ -76,6 +76,11 @@ launchers in `~/.local/share/applications/` and a log in `/tmp`.
 The cost is space: the CUDA toolkit lives in this folder, about 8.7 GB,
 rather than being shared by the whole system.
 
+All of this is the user install. The README's
+[Developer](../README.md#developer) install, needed only to change this
+project, adds LXD for the startup test: a system service, installed with
+`sudo`, whose container lives outside this folder.
+
 ---
 
 ## The Two Halves
@@ -133,10 +138,19 @@ the server, upload stats and serve the console.
 ```text
 xenblocks-tree-miner-helper/
 ├── README.md               ← start here
-├── docs/                   ← architecture, engineering, project commands
-├── build-treeminer.sh      ← builds and tests the miner
-├── run-treeminer.sh        ← starts the miner from run/
-├── check-for-treeminer-updates.sh  ← checks GitHub for TreeMiner updates
+├── docs/                   ← architecture, engineering, project commands,
+│                             tests and checks
+├── bin/
+│   ├── end-user/           ← for mining
+│   │   ├── build-treeminer.sh              ← builds and tests the miner
+│   │   ├── run-treeminer.sh                ← starts the miner from run/
+│   │   └── check-for-treeminer-updates.sh  ← checks GitHub for updates
+│   └── dev/                ← for changes to this project
+│       ├── pre-merge-checks.sh             ← lint and secret scan
+│       └── test-startup-in-lxd.sh          ← install and startup test in LXD
+├── assets/images/          ← the README's banner and social preview image
+├── .github/workflows/      ← runs the pre-merge checks on GitHub
+├── .secretlintrc.json      ← the secret scan's rules
 ├── LICENSE                 ← Apache License 2.0
 ├── .gitignore              ← keeps everything below out of Git
 ├── cuda-12.8/              ← NVIDIA CUDA 12.8.1 toolkit only (about 8.7 GB)
@@ -147,14 +161,16 @@ xenblocks-tree-miner-helper/
 │   └── build/              ← build output, ignored by git (about 60 MB)
 │       └── bin/
 │           └── xenblocksMiner   ← the miner
-└── run/                    ← the miner's state, created on the first run
+├── run/                    ← the miner's state, created on the first run
+├── .check-tools/           ← the pre-merge checks' pinned programs
+└── .lxd-test-cache/        ← the LXD test's CUDA installer and last results
 ```
 
-The README, `docs/`, the two scripts, `LICENSE` and `.gitignore` make up this
-repository. The folders below them are installed or created by the setup, and
-`.gitignore` keeps them out of Git. Everything under `tree_miner/` is
-TreeMiner's own; the setup never modifies it, so `git -C tree_miner status`
-stays clean.
+The files and folders from `README.md` to `.gitignore` make up this
+repository. The folders below them are installed or created by the setup, or
+by the developer scripts in `bin/dev/`, and `.gitignore` keeps them out of
+Git. Everything under `tree_miner/` is TreeMiner's own; the setup never
+modifies it, so `git -C tree_miner status` stays clean.
 
 ---
 
@@ -209,7 +225,9 @@ a live difficulty of 10,000.
 Nothing else goes out. TreeMiner's GPU-info reporter (`uploadGpuInfos`)
 assembles a report but sends nothing, the MQTT platform mode stays off unless
 started with `--platform-mode`, and the older proof-of-work sender
-(`PowSubmitter`) is never called. The console only answers requests.
+(`PowSubmitter`) is never called. The console only answers requests. The LXD
+startup test checks a freshly installed miner's traffic against this table;
+see [The LXD Startup Test](test-and-checks-details.md#the-lxd-startup-test).
 
 The XenBlocks API is plain HTTP, so its requests can be read anywhere along
 the network path. They carry no secrets, but a find is worth taking on the
@@ -467,6 +485,12 @@ can't produce finds the server would reject.
 
 - **No secrets.** The miner holds only the public wallet address. There is no
   private key, seed phrase or wallet file anywhere in this setup.
+- **Secret scan.** secretlint, with its recommended rules, scans every text
+  file in the repository for secrets such as access tokens, API keys and
+  private keys. It is one of the pre-merge checks, which run locally with
+  `./bin/dev/pre-merge-checks.sh` and on GitHub for every pull request and
+  every push to `main`, so a secret is caught before it merges; see
+  [Pre-Merge Checks](test-and-checks-details.md#pre-merge-checks).
 - **Console on the local machine.** The script binds the console to
   `127.0.0.1`. The miner's default, `0.0.0.0`, would open it to every network
   the machine is on. To view it from another computer, tunnel over SSH

@@ -1,0 +1,38 @@
+# Runs bin/dev/pre-merge-checks.sh, the checks a change must pass before it
+# merges: ShellCheck on the shell scripts, actionlint and zizmor on the
+# workflows, and secretlint's secret scan on every text file. The script
+# downloads each tool from its project's GitHub release, and runs it only if it
+# has its pinned SHA-256. Its summary appears on the run's page.
+name: Pre-merge checks
+run-name: Pre-merge checks on ${{ github.head_ref || github.ref_name }}
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to a pull request cancels its older run; runs on main finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Pre-merge checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Run the pre-merge checks
+        run: ./bin/dev/pre-merge-checks.sh

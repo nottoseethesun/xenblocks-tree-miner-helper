@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Starts TreeMiner from one fixed folder, run/, so its state always lands in
-# the same place: config.txt, difficulty.cache, and treeminer-journal.db (the
-# queue of finds still waiting for the XenBlocks server).
+# Starts TreeMiner from one fixed folder, the project's run/, so its state
+# always lands in the same place: config.txt, difficulty.cache, and
+# treeminer-journal.db (the queue of finds still waiting for the XenBlocks
+# server).
 # The console is only reachable from this machine: http://127.0.0.1:42069
 #
-# Usage: ./run-treeminer.sh 0xYourChecksummedAddress [--gpu-duty PERCENT] [more xenblocksMiner flags]
-#   e.g. ./run-treeminer.sh 0xAbC...123 --totalDevFee 50 --gpu-duty 90
+# Usage: ./bin/end-user/run-treeminer.sh 0xYourChecksummedAddress [--gpu-duty PERCENT] [more xenblocksMiner flags]
+#   e.g. ./bin/end-user/run-treeminer.sh 0xAbC...123 --totalDevFee 50 --gpu-duty 90
 # --gpu-duty is this script's own option, because TreeMiner has no usage limit:
 # the miner runs for PERCENT of every 10 seconds and is paused for the rest,
 # which keeps the GPU about that busy. All other flags go to the miner as given.
@@ -13,7 +14,7 @@
 
 set -euo pipefail
 
-readonly USAGE="Usage: run-treeminer.sh 0xYourChecksummedAddress [--gpu-duty PERCENT] [more xenblocksMiner flags]"
+readonly USAGE="Usage: ./bin/end-user/run-treeminer.sh 0xYourChecksummedAddress [--gpu-duty PERCENT] [more xenblocksMiner flags]"
 # GPU work the miner queued before a pause keeps running for a fraction of a
 # second, so pauses must be long next to that for the GPU to really rest.
 readonly DUTY_PERIOD_MS=10000
@@ -118,7 +119,7 @@ main() {
     duty=$((10#$duty))
 
     local root run
-    root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
     run=$root/run
 
     local defaults=()
