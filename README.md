@@ -451,10 +451,11 @@ Two more checks, in `bin/dev/`, are for changes to this project:
   `main`.
 - `./bin/dev/test-startup-in-lxd.sh` follows the [Install](#install) steps on
   a fresh Ubuntu 24.04 in an LXD container with this computer's GPU. Then it
-  starts the miner with a 100% developer fee, so every find goes to
-  TreeMiner's developer, and checks its log, its console and every packet it
-  sends. After the first run, which installs everything, it takes under a
-  minute.
+  starts the miner with a 100% developer fee, so every find is credited to
+  the developer address built into the miner
+  ([Developer Fee](docs/engineering.md#developer-fee)), and checks its log,
+  its console and every packet it sends. After the first run, which installs
+  everything, it takes under a minute.
 
 Details: [Validating a Build](docs/engineering.md#validating-a-build).
 

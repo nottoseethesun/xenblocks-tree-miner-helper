@@ -31,9 +31,11 @@
 # .lxd-test-cache/last-check/.
 #
 # The miner mines for the address below, the project owner's, at a developer
-# fee of 1000/1000: every GPU batch is hashed for TreeMiner's developer
-# address, so nothing is credited to the owner, whoever runs the test. The
-# stats report does name the owner's address, with the container's machine id.
+# fee of 1000/1000: every GPU batch is hashed for the developer address built
+# into the miner, which TreeMiner kept from Woody Miner (see Developer Fee in
+# docs/engineering.md), so nothing is credited to the owner, whoever runs the
+# test. The stats report does name the owner's address, with the container's
+# machine id.
 #
 # The build's tests and the startup check need the GPU's memory, which a miner
 # running on this computer holds. Before each of them the test stops if a miner

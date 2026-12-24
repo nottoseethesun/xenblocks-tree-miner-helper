@@ -408,11 +408,12 @@ traffic are kept in `.lxd-test-cache/last-check/`, and the container is
 stopped at the end.
 
 **Whose address.** The miner mines for the project owner's address, at a
-developer fee of 1000/1000. At that fee every GPU batch is hashed for
-TreeMiner's developer address, and a find is credited to the address it was
-hashed for, so whoever runs the test, nothing is credited to the owner. The
-stats report still names the owner's address, with the container's machine
-id.
+developer fee of 1000/1000. At that fee every GPU batch is hashed for the
+developer address built into the miner, the one TreeMiner kept from Woody
+Miner (see [Developer Fee](#developer-fee)), and a find is credited to the
+address it was hashed for. So whoever runs the test, nothing is credited to
+the owner. The stats report still names the owner's address, with the
+container's machine id.
 
 **The GPU.** The build's tests and the startup check need the GPU's memory.
 When a miner is running on this computer, the test stops before each of them,
