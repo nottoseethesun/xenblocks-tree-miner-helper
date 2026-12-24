@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Checks GitHub for a newer TreeMiner than the one in tree_miner/, lists the
 # new commits, and asks whether to update and build: [Y/n]. Yes moves
-# tree_miner/ to GitHub's version and runs ./build-treeminer.sh. It also offers
-# the build alone when the miner is older than its source, as after an update
-# whose build failed.
+# tree_miner/ to GitHub's version and runs ./bin/end-user/build-treeminer.sh.
+# It also offers the build alone when the miner is older than its source, as
+# after an update whose build failed.
 #
 # Checking is safe while a miner runs. Updating isn't: the build replaces the
 # miner, and its tests need GPU memory a running miner holds. So the script
 # asks only when no miner is running.
 #
-# Usage: ./check-for-treeminer-updates.sh
+# Usage: ./bin/end-user/check-for-treeminer-updates.sh
 
 set -euo pipefail
 
-readonly USAGE="Usage: check-for-treeminer-updates.sh
+readonly USAGE="Usage: ./bin/end-user/check-for-treeminer-updates.sh
 Lists TreeMiner's new commits on GitHub, if any. When there are, and no miner
 is running, asks whether to update and build: [Y/n]."
 # Programs that mine on the GPU: TreeMiner's, named as in Woody Miner, which it
@@ -87,7 +87,7 @@ main() {
     done
 
     local root tree miner
-    root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
     tree=$root/tree_miner
     miner=$tree/build/bin/xenblocksMiner
     if ! git -C "$tree" rev-parse --git-dir >/dev/null 2>&1; then
@@ -162,13 +162,13 @@ main() {
         fi
         echo "Updated the source to $(describe "$tree" HEAD)."
     fi
-    if ! "$root/build-treeminer.sh"; then
+    if ! "$root/bin/end-user/build-treeminer.sh"; then
         echo "The build failed. If it stopped with a vcpkg error about its baseline," >&2
         echo "update vcpkg as Update in README.md shows; this script then offers the" >&2
         echo "build again." >&2
         return 1
     fi
-    echo "TreeMiner is up to date. Start mining again with ./run-treeminer.sh."
+    echo "TreeMiner is up to date. Start mining again with ./bin/end-user/run-treeminer.sh."
 }
 
 main "$@"

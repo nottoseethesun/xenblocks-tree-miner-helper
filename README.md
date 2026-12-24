@@ -31,12 +31,13 @@ address once the server accepts it. TreeMiner saves every find to a journal on
 disk before sending it, so finds made while the server is down are kept and
 sent when it comes back.
 
-This repository holds three scripts, which build the miner, run it and keep
-it up to date, and their docs. The [Install](#install) steps put everything
-else the miner needs into the same folder: the CUDA toolkit, vcpkg and the
-libraries it builds, and TreeMiner's source. Git ignores all of it. Only Ninja
-comes from Homebrew. The setup needs no `apt` or `sudo`, leaves the NVIDIA
-driver alone, and changes no shell configuration; see
+This repository holds three scripts, in `bin/end-user/`, which build the
+miner, run it and keep it up to date; two more, in `bin/dev/`, which check
+changes to this project; and their docs. The [User](#user) install puts
+everything else the miner needs into this folder: the CUDA toolkit, vcpkg and
+the libraries it builds, and TreeMiner's source. Git ignores all of it. Only
+Ninja comes from Homebrew. The user install needs no `apt` or `sudo`, leaves
+the NVIDIA driver alone, and changes no shell configuration; see
 [Minimal System Footprint](docs/architecture.md#minimal-system-footprint).
 
 ## Table of Contents
@@ -44,6 +45,8 @@ driver alone, and changes no shell configuration; see
 - [Overview](#overview)
 - [Prerequisites](#prerequisites)
 - [Install](#install)
+  - [User](#user)
+  - [Developer](#developer)
 - [Start Mining](#start-mining)
   - [Before the First Run](#before-the-first-run)
   - [What to Expect](#what-to-expect)
@@ -68,6 +71,8 @@ driver alone, and changes no shell configuration; see
 
 ## Prerequisites
 
+These are for the [User](#user) install, which is all you need to mine.
+
 - An NVIDIA GPU with a driver that supports CUDA 12.8 or newer. `nvidia-smi`
   shows the highest CUDA version a driver supports.
 - 64-bit Linux with the system C++ compiler (`g++`), CMake 3.18 or newer, and
@@ -83,6 +88,12 @@ driver alone, and changes no shell configuration; see
 ---
 
 ## Install
+
+The [User](#user) install builds the miner, and is all you need to mine. The
+[Developer](#developer) install adds what this project's own checks need, for
+changing the project; a user never needs it.
+
+### User
 
 **Step One** — Get this project, and run every later step from its folder:
 
@@ -131,7 +142,7 @@ git clone https://github.com/microsoft/vcpkg.git vcpkg
 **Step Six** — Build the miner and run its tests:
 
 ```bash
-./build-treeminer.sh
+./bin/end-user/build-treeminer.sh
 ```
 
 The first build also compiles TreeMiner's C++ libraries, which takes a few
@@ -139,6 +150,58 @@ minutes; later builds reuse them from `vcpkg-cache/`. The miner lands in
 `tree_miner/build/bin/xenblocksMiner`. Why a script instead of the plain
 `cmake` commands in TreeMiner's docs:
 [A Brew-Free Build Environment](docs/engineering.md#a-brew-free-build-environment).
+
+### Developer
+
+For changing this project. The checks need only this project's folder, from
+the user install's Step One: the rest of the user install is for mining, and
+the startup test sets up its own copy in a container. That test needs
+[LXD](https://canonical.com/lxd), which runs the container, and LXD, unlike
+the user install, needs `sudo`.
+
+LXD comes installed only on Ubuntu Server's cloud images. Elsewhere, Ubuntu
+Desktop and Debian included, install it as below; LXD's
+[install guide](https://canonical.com/lxd/docs/latest/installing/) covers
+other systems, and what they need first, such as `snapd`. Debian's own `lxd`
+package won't do: it is LXD 5.0, from before LXD could pass a GPU through to
+a container by CDI. Where LXD is already installed and set up, skip to Step
+Four. The steps follow LXD's
+[first steps](https://canonical.com/lxd/docs/latest/tutorial/first_steps/).
+
+**Step One** — Install LXD:
+
+```bash
+sudo snap install lxd
+```
+
+**Step Two** — Let your user run LXD, and start a shell in its group:
+
+```bash
+sudo usermod -aG lxd "$USER"
+newgrp lxd
+```
+
+**Step Three** — Set LXD up with its defaults:
+
+```bash
+lxd init --minimal
+```
+
+**Step Four** — Run every check;
+[Test and Checks Details](docs/test-and-checks-details.md) says what each one
+covers:
+
+```bash
+./bin/dev/pre-merge-checks.sh && ./bin/dev/test-startup-in-lxd.sh
+```
+
+The pre-merge checks run on x86-64 Linux and install nothing: their first run
+downloads ShellCheck, actionlint, zizmor and secretlint into `.check-tools/`,
+each checked against its SHA-256. The startup test's first run downloads the
+5.1 GB CUDA installer into `.lxd-test-cache/` and sets up its container, which
+takes a while and about 20 GB of disk; after that, a run takes under a minute.
+LXD passes the GPU through with its own CDI support, which needs only the
+NVIDIA driver.
 
 ---
 
@@ -148,13 +211,13 @@ First check for a newer TreeMiner. The script lists what's new and offers to
 update; see [Update](#update):
 
 ```bash
-./check-for-treeminer-updates.sh
+./bin/end-user/check-for-treeminer-updates.sh
 ```
 
 Then start mining:
 
 ```bash
-./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90
+./bin/end-user/run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90
 ```
 
 > **Note:** `--totalDevFee` counts in thousandths, not percent, so `50` means
@@ -331,14 +394,15 @@ follows the log of key events, such as each find.
 Check for a newer TreeMiner with:
 
 ```bash
-./check-for-treeminer-updates.sh
+./bin/end-user/check-for-treeminer-updates.sh
 ```
 
 It asks GitHub for TreeMiner's new commits and lists them. If there are any, it
 asks `Update TreeMiner and build it now? [Y/n]`. Enter or `y` moves
-`tree_miner/` to GitHub's version and runs `./build-treeminer.sh`; `n` changes
-nothing. If the miner was built before the source's latest commit, as after an
-update whose build failed, it offers the build alone.
+`tree_miner/` to GitHub's version and runs
+`./bin/end-user/build-treeminer.sh`; `n` changes nothing. If the miner was
+built before the source's latest commit, as after an update whose build
+failed, it offers the build alone.
 
 Checking is safe while the miner runs, but the script asks only when no miner
 is running: the build replaces the miner, and its tests need GPU memory a
@@ -349,7 +413,7 @@ To update by hand instead, stop the miner, then:
 
 ```bash
 git -C tree_miner pull
-./build-treeminer.sh
+./bin/end-user/build-treeminer.sh
 ```
 
 If the build then stops with a vcpkg error about its baseline, the new
@@ -359,13 +423,13 @@ vcpkg and build again:
 ```bash
 git -C vcpkg pull
 ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
-./build-treeminer.sh
+./bin/end-user/build-treeminer.sh
 ```
 
 An update never touches `run/`, so the journal, the saved difficulty and any
 settings carry over. If a build ever looks wrong, or this folder has been moved
-or renamed, `./build-treeminer.sh --fresh` starts again from an empty build
-folder.
+or renamed, `./bin/end-user/build-treeminer.sh --fresh` starts again from an
+empty build folder.
 
 ---
 
@@ -378,7 +442,17 @@ Deleting `run/` deletes any that are.
 
 **Step Two** — Stop the miner with Ctrl+C.
 
-**Step Three** — Delete this folder, and Ninja if nothing else uses it:
+**Step Three** — If you did the [Developer](#developer) install, delete the
+startup test's container, which LXD keeps outside this folder:
+
+```bash
+./bin/dev/test-startup-in-lxd.sh --delete
+```
+
+LXD stays installed. If nothing else uses it, `sudo snap remove lxd` removes
+it, with every container it holds.
+
+**Step Four** — Delete this folder, and Ninja if nothing else uses it:
 
 ```bash
 cd ..
@@ -386,9 +460,9 @@ rm -rf xenblocks-tree-miner-helper
 brew uninstall ninja
 ```
 
-The setup changes nothing else on the system, apart from what the CUDA
-installer leaves behind: its log, `/tmp/cuda-installer.log`, and the Nsight
-launchers described under [Install](#install), if you kept them.
+The user install changes nothing else on the system, apart from what the
+CUDA installer leaves behind: its log, `/tmp/cuda-installer.log`, and the
+Nsight launchers described under [User](#user), if you kept them.
 
 ---
 
@@ -432,10 +506,14 @@ ssh -L 42069:127.0.0.1:42069 <miner host>
 
 ## Test
 
-`./build-treeminer.sh` runs TreeMiner's test suites after every build. To
-check the GPU without mining (that its hashes match the CPU's, and how fast it
-is), see
-[Checks and Diagnostics](docs/project-commands.md#checks-and-diagnostics).
+The tests and other checks need the extended [Developer](#developer) install.
+To run them all:
+
+```bash
+./bin/dev/pre-merge-checks.sh && ./bin/dev/test-startup-in-lxd.sh
+```
+
+Details: [Test and Checks Details](docs/test-and-checks-details.md).
 
 ---
 
@@ -469,9 +547,13 @@ servers it talks to, and how the difficulty works — see
 decisions behind the build, how to validate a build, and troubleshooting —
 see **[`docs/engineering.md`](docs/engineering.md)**.
 
-**For every command** — the three scripts, the miner's flags, the checks and
-the hash tools — see
+**For every command** — the three scripts, the miner's flags, the checks, the
+hash tools and the developer commands — see
 **[`docs/project-commands.md`](docs/project-commands.md)**.
+
+**For this project's tests and checks** — how each is set up, what it checks,
+and what to do when one fails — see
+**[`docs/test-and-checks-details.md`](docs/test-and-checks-details.md)**.
 
 TreeMiner's own documentation is in `tree_miner/`: its
 [README](tree_miner/README.md), its design authority

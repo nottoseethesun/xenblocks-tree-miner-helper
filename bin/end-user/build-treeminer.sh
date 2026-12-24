@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and tests TreeMiner with everything it needs kept in this folder:
+# Builds and tests TreeMiner with everything it needs kept in the project
+# folder, two levels up from this script:
 #   cuda-12.8/     NVIDIA CUDA toolkit only (the system driver runs the GPU)
 #   vcpkg/         C++ library manager; vcpkg-cache/ keeps built libraries
 #   tree_miner/    TreeMiner source; the miner lands in tree_miner/build/bin/
@@ -10,7 +11,7 @@ set -euo pipefail
 
 readonly NINJA=/home/linuxbrew/.linuxbrew/bin/ninja
 readonly CLEAN_PATH=/usr/local/bin:/usr/bin:/bin
-readonly USAGE="Usage: build-treeminer.sh [--fresh] [--skip-tests]
+readonly USAGE="Usage: ./bin/end-user/build-treeminer.sh [--fresh] [--skip-tests]
   --fresh       delete tree_miner/build first (libraries come back from vcpkg-cache)
   --skip-tests  build only, don't run ctest"
 
@@ -46,7 +47,7 @@ main() {
     done
 
     local root src build cuda
-    root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
     src=$root/tree_miner/treeminer
     build=$root/tree_miner/build
     cuda=$root/cuda-12.8
