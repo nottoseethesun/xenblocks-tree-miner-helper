@@ -1,3 +1,19 @@
+![Inside a shallow ice cave on Titan, a large humanoid robot kneels over a much smaller, half-finished robot. The large robot, Emma Two, is built of heavy, storm-scoured metal plate, with broad shoulders and thick, jointed fingers. She bends close, steadying the little robot's back with one hand and fitting its left arm into the shoulder socket with the other. The small robot sits upright on a flat rock, about as tall as her forearm. Its chest panel is open, showing fine wiring, and one of its two round eyes has begun to glow amber. Salvaged plates, coils, and tools lie in neat rows beside them. A work lamp casts warm light over both figures. Beyond the cave mouth, a blue-gray storm drives snow sideways across a dark, frozen plain. This is an imagined scene based on the short story "First Law" by Isaac Asimov, first published in Fantastic Universe, October 1956, and collected in The Rest of the Robots (Doubleday, 1964) and The Complete Robot (Doubleday, 1982).](assets/images/readme-banner_1168x784.png)
+
+<sub>Inside a shallow ice cave on Titan, a large humanoid robot kneels over a
+much smaller, half-finished robot. The large robot, Emma Two, is built of
+heavy, storm-scoured metal plate, with broad shoulders and thick, jointed
+fingers. She bends close, steadying the little robot's back with one hand and
+fitting its left arm into the shoulder socket with the other. The small robot
+sits upright on a flat rock, about as tall as her forearm. Its chest panel is
+open, showing fine wiring, and one of its two round eyes has begun to glow
+amber. Salvaged plates, coils, and tools lie in neat rows beside them. A work
+lamp casts warm light over both figures. Beyond the cave mouth, a blue-gray
+storm drives snow sideways across a dark, frozen plain. This is an imagined
+scene based on the short story "First Law" by Isaac Asimov, first published in
+Fantastic Universe, October 1956, and collected in The Rest of the Robots
+(Doubleday, 1964) and The Complete Robot (Doubleday, 1982).</sub>
+
 # XenBlocks Tree Miner Helper — Local GPU Setup
 
 ## Overview
