@@ -29,12 +29,12 @@ address once the server accepts it. TreeMiner saves every find to a journal on
 disk before sending it, so finds made while the server is down are kept and
 sent when it comes back.
 
-This repository holds three scripts, which build the miner, run it and keep
-it up to date, and their docs. The [Install](#install) steps put everything
-else the miner needs into the same folder: the CUDA toolkit, vcpkg and the
-libraries it builds, and TreeMiner's source. Git ignores all of it. Only Ninja
-comes from Homebrew. The setup needs no `apt` or `sudo`, leaves the NVIDIA
-driver alone, and changes no shell configuration; see
+This repository holds three scripts, in `bin/end-user/`, which build the
+miner, run it and keep it up to date, and their docs. The [Install](#install)
+steps put everything else the miner needs into this folder: the CUDA toolkit,
+vcpkg and the libraries it builds, and TreeMiner's source. Git ignores all of
+it. Only Ninja comes from Homebrew. The setup needs no `apt` or `sudo`, leaves
+the NVIDIA driver alone, and changes no shell configuration; see
 [Minimal System Footprint](docs/architecture.md#minimal-system-footprint).
 
 ## Table of Contents
@@ -129,7 +129,7 @@ git clone https://github.com/microsoft/vcpkg.git vcpkg
 **Step Six** — Build the miner and run its tests:
 
 ```bash
-./build-treeminer.sh
+./bin/end-user/build-treeminer.sh
 ```
 
 The first build also compiles TreeMiner's C++ libraries, which takes a few
@@ -146,13 +146,13 @@ First check for a newer TreeMiner. The script lists what's new and offers to
 update; see [Update](#update):
 
 ```bash
-./check-for-treeminer-updates.sh
+./bin/end-user/check-for-treeminer-updates.sh
 ```
 
 Then start mining:
 
 ```bash
-./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90
+./bin/end-user/run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90
 ```
 
 > **Note:** `--totalDevFee` counts in thousandths, not percent, so `50` means
@@ -329,14 +329,15 @@ follows the log of key events, such as each find.
 Check for a newer TreeMiner with:
 
 ```bash
-./check-for-treeminer-updates.sh
+./bin/end-user/check-for-treeminer-updates.sh
 ```
 
 It asks GitHub for TreeMiner's new commits and lists them. If there are any, it
 asks `Update TreeMiner and build it now? [Y/n]`. Enter or `y` moves
-`tree_miner/` to GitHub's version and runs `./build-treeminer.sh`; `n` changes
-nothing. If the miner was built before the source's latest commit, as after an
-update whose build failed, it offers the build alone.
+`tree_miner/` to GitHub's version and runs
+`./bin/end-user/build-treeminer.sh`; `n` changes nothing. If the miner was
+built before the source's latest commit, as after an update whose build
+failed, it offers the build alone.
 
 Checking is safe while the miner runs, but the script asks only when no miner
 is running: the build replaces the miner, and its tests need GPU memory a
@@ -347,7 +348,7 @@ To update by hand instead, stop the miner, then:
 
 ```bash
 git -C tree_miner pull
-./build-treeminer.sh
+./bin/end-user/build-treeminer.sh
 ```
 
 If the build then stops with a vcpkg error about its baseline, the new
@@ -357,13 +358,13 @@ vcpkg and build again:
 ```bash
 git -C vcpkg pull
 ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
-./build-treeminer.sh
+./bin/end-user/build-treeminer.sh
 ```
 
 An update never touches `run/`, so the journal, the saved difficulty and any
 settings carry over. If a build ever looks wrong, or this folder has been moved
-or renamed, `./build-treeminer.sh --fresh` starts again from an empty build
-folder.
+or renamed, `./bin/end-user/build-treeminer.sh --fresh` starts again from an
+empty build folder.
 
 ---
 
@@ -376,7 +377,14 @@ Deleting `run/` deletes any that are.
 
 **Step Two** — Stop the miner with Ctrl+C.
 
-**Step Three** — Delete this folder, and Ninja if nothing else uses it:
+**Step Three** — If you ran the LXD startup test (see [Test](#test)), delete
+its container, which LXD keeps outside this folder:
+
+```bash
+./bin/dev/test-startup-in-lxd.sh --delete
+```
+
+**Step Four** — Delete this folder, and Ninja if nothing else uses it:
 
 ```bash
 cd ..
@@ -430,10 +438,25 @@ ssh -L 42069:127.0.0.1:42069 <miner host>
 
 ## Test
 
-`./build-treeminer.sh` runs TreeMiner's test suites after every build. To
-check the GPU without mining (that its hashes match the CPU's, and how fast it
-is), see
+`./bin/end-user/build-treeminer.sh` runs TreeMiner's test suites after every
+build. To check the GPU without mining (that its hashes match the CPU's, and
+how fast it is), see
 [Checks and Diagnostics](docs/project-commands.md#checks-and-diagnostics).
+
+Two more checks, in `bin/dev/`, are for changes to this project:
+
+- `./bin/dev/pre-merge-checks.sh` runs ShellCheck on the shell scripts,
+  actionlint and zizmor on the GitHub workflows, and secretlint's secret scan
+  on every text file. GitHub runs it on every pull request and every push to
+  `main`.
+- `./bin/dev/test-startup-in-lxd.sh` follows the [Install](#install) steps on
+  a fresh Ubuntu 24.04 in an LXD container with this computer's GPU. Then it
+  starts the miner with a 100% developer fee, so every find goes to
+  TreeMiner's developer, and checks its log, its console and every packet it
+  sends. After the first run, which installs everything, it takes under a
+  minute.
+
+Details: [Validating a Build](docs/engineering.md#validating-a-build).
 
 ---
 
@@ -467,8 +490,8 @@ servers it talks to, and how the difficulty works — see
 decisions behind the build, how to validate a build, and troubleshooting —
 see **[`docs/engineering.md`](docs/engineering.md)**.
 
-**For every command** — the three scripts, the miner's flags, the checks and
-the hash tools — see
+**For every command** — the three scripts, the miner's flags, the checks, the
+hash tools and the developer commands — see
 **[`docs/project-commands.md`](docs/project-commands.md)**.
 
 TreeMiner's own documentation is in `tree_miner/`: its

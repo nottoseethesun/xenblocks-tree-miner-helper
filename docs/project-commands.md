@@ -1,8 +1,8 @@
 # XenBlocks Tree Miner Helper — Project Commands
 
 Every command this setup uses, what it does, and what to type. Paths are
-relative to this folder, the one that holds `run-treeminer.sh`; run the
-commands from there.
+relative to the project's top folder, the one that holds `README.md` and
+`bin/`; run the commands from there.
 
 Companion to [`docs/engineering.md`](engineering.md), which covers how the
 setup is built and why. This file covers how to drive it.
@@ -19,6 +19,7 @@ setup is built and why. This file covers how to drive it.
 - [Checks and Diagnostics](#checks-and-diagnostics)
 - [Hash Tools](#hash-tools)
 - [Maintenance](#maintenance)
+- [Developer Commands](#developer-commands)
 - [Command Notes](#command-notes)
   - [Test Mode in a Scratch Folder](#test-mode-in-a-scratch-folder)
   - [Comparing CPU and GPU Hashes](#comparing-cpu-and-gpu-hashes)
@@ -35,7 +36,7 @@ the script's own option and never reaches the miner; every other flag goes to
 the miner unchanged:
 
 ```bash
-./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90 --display terminal
+./bin/end-user/run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90 --display terminal
 ```
 
 If you pass `--totalDevFee`, `--journalPath` or `--dashboard-bind` yourself,
@@ -48,9 +49,11 @@ the script drops its own default for that flag. Both `--flag value` and
 
 | Command | Prints |
 | --- | --- |
-| `./run-treeminer.sh --help` | the script's usage line |
-| `./build-treeminer.sh --help` | the script's flags |
-| `./check-for-treeminer-updates.sh --help` | the script's usage |
+| `./bin/end-user/run-treeminer.sh --help` | the script's usage line |
+| `./bin/end-user/build-treeminer.sh --help` | the script's flags |
+| `./bin/end-user/check-for-treeminer-updates.sh --help` | the script's usage |
+| `./bin/dev/pre-merge-checks.sh --help` | the script's usage |
+| `./bin/dev/test-startup-in-lxd.sh --help` | the script's flags and exit statuses |
 | `tree_miner/build/bin/xenblocksMiner --help` | every miner flag, including the experimental and platform-mode ones not listed below |
 | `tree_miner/build/bin/xenblocksMiner hash-help` | the hash tools and their flags |
 
@@ -62,7 +65,7 @@ None of them starts mining.
 
 | Command | Flags | Description | Example |
 | --- | --- | --- | --- |
-| `./run-treeminer.sh` | the address (required, first); `--gpu-duty PERCENT`; then any [miner flag](#miner-flags); `--help`/`-h` | Mine. Moves into `run/` and runs the miner with `--execute`, adding `--totalDevFee 0`, `--journalPath run/treeminer-journal.db` and `--dashboard-bind 127.0.0.1` unless you pass your own. `--gpu-duty` below 100 pauses the miner for the rest of every 10 seconds; see [Limiting GPU Usage](engineering.md#limiting-gpu-usage). The console is at <http://127.0.0.1:42069>. | `./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90` · `./run-treeminer.sh 0xYourAddress` · `./run-treeminer.sh 0xYourAddress --donotupload` |
+| `./bin/end-user/run-treeminer.sh` | the address (required, first); `--gpu-duty PERCENT`; then any [miner flag](#miner-flags); `--help`/`-h` | Mine. Moves into `run/` and runs the miner with `--execute`, adding `--totalDevFee 0`, `--journalPath run/treeminer-journal.db` and `--dashboard-bind 127.0.0.1` unless you pass your own. `--gpu-duty` below 100 pauses the miner for the rest of every 10 seconds; see [Limiting GPU Usage](engineering.md#limiting-gpu-usage). The console is at <http://127.0.0.1:42069>. | `./bin/end-user/run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90` · `./bin/end-user/run-treeminer.sh 0xYourAddress` · `./bin/end-user/run-treeminer.sh 0xYourAddress --donotupload` |
 | Ctrl+C | — | Stop. The miner winds down cleanly; finds the server hasn't confirmed stay in the journal and go out on the next run. | — |
 
 ---
@@ -71,7 +74,7 @@ None of them starts mining.
 
 | Command | Flags | Description | Example |
 | --- | --- | --- | --- |
-| `./build-treeminer.sh` | `--fresh`, `--skip-tests`, `--help`/`-h` | Configure with CMake, build with Ninja, then run TreeMiner's test suites, all in a brew-free environment. `--fresh` deletes `tree_miner/build/` first, which is needed after this folder moves; the libraries come back from `vcpkg-cache/`. `--skip-tests` builds only. Stop the miner first. | `./build-treeminer.sh` · `./build-treeminer.sh --fresh` · `./build-treeminer.sh --skip-tests` |
+| `./bin/end-user/build-treeminer.sh` | `--fresh`, `--skip-tests`, `--help`/`-h` | Configure with CMake, build with Ninja, then run TreeMiner's test suites, all in a brew-free environment. `--fresh` deletes `tree_miner/build/` first, which is needed after this folder moves; the libraries come back from `vcpkg-cache/`. `--skip-tests` builds only. Stop the miner first. | `./bin/end-user/build-treeminer.sh` · `./bin/end-user/build-treeminer.sh --fresh` · `./bin/end-user/build-treeminer.sh --skip-tests` |
 
 ---
 
@@ -150,11 +153,22 @@ and write no files.
 
 | Task | Command | Note |
 | --- | --- | --- |
-| Check for TreeMiner updates | `./check-for-treeminer-updates.sh` | Lists TreeMiner's new commits on GitHub. When there are any and no miner is running, asks whether to update and build: [Y/n]. See [Update](../README.md#update). |
-| Update TreeMiner by hand | `git -C tree_miner pull && ./build-treeminer.sh` | Stop the miner first. |
+| Check for TreeMiner updates | `./bin/end-user/check-for-treeminer-updates.sh` | Lists TreeMiner's new commits on GitHub. When there are any and no miner is running, asks whether to update and build: [Y/n]. See [Update](../README.md#update). |
+| Update TreeMiner by hand | `git -C tree_miner pull && ./bin/end-user/build-treeminer.sh` | Stop the miner first. |
 | Update vcpkg | `git -C vcpkg pull && ./vcpkg/bootstrap-vcpkg.sh -disableMetrics` | Only when a TreeMiner update needs newer libraries; the build then stops with a vcpkg baseline error. |
-| Rebuild from scratch | `./build-treeminer.sh --fresh` | Keeps `vcpkg-cache/`, so the libraries aren't compiled again. Needed once after moving or renaming this folder. |
-| Uninstall | `cd .. && rm -rf xenblocks-tree-miner-helper && brew uninstall ninja` | Check for unsent finds first: this deletes the journal. |
+| Rebuild from scratch | `./bin/end-user/build-treeminer.sh --fresh` | Keeps `vcpkg-cache/`, so the libraries aren't compiled again. Needed once after moving or renaming this folder. |
+| Uninstall | `cd .. && rm -rf xenblocks-tree-miner-helper && brew uninstall ninja` | Check for unsent finds first: this deletes the journal. If you ran the LXD startup test, run `./bin/dev/test-startup-in-lxd.sh --delete` first. |
+
+---
+
+## Developer Commands
+
+For changes to this project; mining needs neither of them.
+
+| Command | Flags | Description | Example |
+| --- | --- | --- | --- |
+| `./bin/dev/pre-merge-checks.sh` | `--help`/`-h` | Run ShellCheck, actionlint, zizmor and secretlint, the checks GitHub runs on every pull request and every push to `main`. The first run downloads their pinned programs into `.check-tools/`. Exits with status 1 if any check fails. See [Pre-Merge Checks](engineering.md#pre-merge-checks). | `./bin/dev/pre-merge-checks.sh` |
+| `./bin/dev/test-startup-in-lxd.sh` | `--fresh`, `--delete`, `--help`/`-h` | Follow the Install steps in an LXD container with this computer's GPU, then run the miner for 20 seconds and check its log, its console and every packet it sends. `--fresh` deletes the container and sets it up again; `--delete` deletes it. Exit status: 0 passed, 1 failed, 2 bad usage, 3 a miner on this computer holds the GPU. See [The LXD Startup Test](engineering.md#the-lxd-startup-test). | `./bin/dev/test-startup-in-lxd.sh` · `./bin/dev/test-startup-in-lxd.sh --fresh` · `./bin/dev/test-startup-in-lxd.sh --delete` |
 
 ---
 

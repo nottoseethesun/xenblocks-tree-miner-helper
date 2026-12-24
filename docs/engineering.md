@@ -34,6 +34,8 @@ to do when something goes wrong.
 - [Difficulty and the First Run](#difficulty-and-the-first-run)
 - [Wallet Address Format](#wallet-address-format)
 - [Validating a Build](#validating-a-build)
+  - [Pre-Merge Checks](#pre-merge-checks)
+  - [The LXD Startup Test](#the-lxd-startup-test)
 - [Performance](#performance)
   - [Desktop Responsiveness](#desktop-responsiveness)
 - [Troubleshooting](#troubleshooting)
@@ -67,13 +69,14 @@ to do when something goes wrong.
 ## Quick Start
 
 1. Install: follow [Install](../README.md#install).
-2. `./check-for-treeminer-updates.sh` — check for a newer TreeMiner, and
-   update to it if you choose; see [Update](../README.md#update).
-3. `./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90` — mine,
-   with a 5% developer fee and the GPU about 90% busy.
+2. `./bin/end-user/check-for-treeminer-updates.sh` — check for a newer
+   TreeMiner, and update to it if you choose; see
+   [Update](../README.md#update).
+3. `./bin/end-user/run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90`
+   — mine, with a 5% developer fee and the GPU about 90% busy.
 4. Open <http://127.0.0.1:42069> — the console.
 5. Ctrl+C — stop.
-6. `./build-treeminer.sh` — rebuild and test.
+6. `./bin/end-user/build-treeminer.sh` — rebuild and test.
 
 ---
 
@@ -89,6 +92,7 @@ Every command, with its flags and an example, is in
 | Change how the miner runs | [Miner Flags](project-commands.md#miner-flags) |
 | Check the server, the console or the GPU | [Checks and Diagnostics](project-commands.md#checks-and-diagnostics) |
 | Update or uninstall | [Maintenance](project-commands.md#maintenance) |
+| Check a change to this project | [Developer Commands](project-commands.md#developer-commands) |
 
 ---
 
@@ -107,14 +111,14 @@ choice follows the principle in
 | vcpkg | `vcpkg/` | about 2 GB | `git clone`, then its bootstrap script |
 | Built libraries | `vcpkg-cache/` | about 60 MB | by vcpkg, during the first build |
 | TreeMiner source | `tree_miner/` | — | `git clone` |
-| Build output | `tree_miner/build/` | about 60 MB | `./build-treeminer.sh` |
+| Build output | `tree_miner/build/` | about 60 MB | `./bin/end-user/build-treeminer.sh` |
 
 ### Ninja
 
 The build script calls Ninja by its full path at Homebrew's default Linux
 location, `/home/linuxbrew/.linuxbrew/bin/ninja`, because the rest of the
 build runs with Homebrew off `PATH`. With Homebrew installed anywhere else,
-change that path at the top of `build-treeminer.sh`.
+change that path at the top of `bin/end-user/build-treeminer.sh`.
 
 ### CUDA 12.8 Toolkit
 
@@ -325,15 +329,95 @@ address from the wallet rather than typing it.
 
 | Check | How | Pass |
 | --- | --- | --- |
-| TreeMiner's test suites | `./build-treeminer.sh` runs them after every build | all pass (42 as of TreeMiner v1.4.1 + 4 commits, `d445807`; 32 at v1.4.1) |
+| TreeMiner's test suites | `./bin/end-user/build-treeminer.sh` runs them after every build | all pass (42 as of TreeMiner v1.4.1 + 4 commits, `d445807`; 32 at v1.4.1) |
 | CPU and GPU agree | [Comparing CPU and GPU Hashes](project-commands.md#comparing-cpu-and-gpu-hashes) | identical digests at every difficulty tried |
 | GPU speed | the GPU-speed row under [Checks and Diagnostics](project-commands.md#checks-and-diagnostics) | hashrate × difficulty steady across difficulties; see [Performance](#performance) |
 | The whole miner, offline | [Test Mode in a Scratch Folder](project-commands.md#test-mode-in-a-scratch-folder) | `GPU #0 Argon2 CPU/CUDA self-test passed.`, steady hashing, and a clean stop on Ctrl+C |
-| Address check | `./run-treeminer.sh 0x1234` | the miner rejects the address and exits |
+| Address check | `./bin/end-user/run-treeminer.sh 0x1234` | the miner rejects the address and exits |
 | Linkage | `ldd tree_miner/build/bin/xenblocksMiner` | system C libraries and `libnvidia-ml.so.1` only |
+| Lint and secret scan | `./bin/dev/pre-merge-checks.sh`; see [Pre-Merge Checks](#pre-merge-checks) | `All checks passed.` |
+| A fresh install, and a normal startup | `./bin/dev/test-startup-in-lxd.sh`; see [The LXD Startup Test](#the-lxd-startup-test) | `The startup check passed.` |
 
 Test mode mines at a fixed difficulty under the zero address and submits
 nothing, so a find made in a test run is never sent.
+
+### Pre-Merge Checks
+
+`./bin/dev/pre-merge-checks.sh` runs four checks. GitHub runs the same script
+on every pull request and every push to `main`
+(`.github/workflows/pre-merge-checks.yml`), and shows its summary on the run's
+page.
+
+| Check | Version | What it checks |
+| --- | --- | --- |
+| ShellCheck | 0.12.0 | every shell script, with all of its checks at every severity |
+| actionlint | 1.7.12 | every GitHub workflow, with ShellCheck on their `run:` steps |
+| zizmor | 1.33.1 | every GitHub workflow, for security problems of high severity |
+| secretlint | 11.7.1 | every text file Git tracks or would add, for secrets such as access tokens, API keys and private keys, with its recommended rules (`.secretlintrc.json`) |
+
+The workflow checks and the secret scan are
+[lp-ranger](https://github.com/nottoseethesun/lp-ranger)'s, at its settings.
+lp-ranger checks shell code only in its workflows' `run:` steps, through
+actionlint; here ShellCheck also runs on the scripts themselves.
+
+Each tool is its project's own release program for Linux on x86_64, pinned in
+the script by version and SHA-256. The first run downloads them into
+`.check-tools/`, which Git ignores, and keeps a download only if it and the
+program in it have their pinned SHA-256; every run checks each program again
+before running it. All four checks run even when one fails, and the exit
+status is 1 if any did. To move a tool to a new version, change its pin: the
+version, the download's URL and SHA-256 from the release, and the program's
+SHA-256.
+
+### The LXD Startup Test
+
+`./bin/dev/test-startup-in-lxd.sh` checks that the
+[Install](../README.md#install) steps work on a fresh machine, and that the
+miner then starts up normally. The machine is an LXD container running Ubuntu
+24.04, with this computer's NVIDIA GPU passed through as a CDI device. The
+test needs LXD, with the current user in the `lxd` group, and the NVIDIA
+driver.
+
+**Setup.** The test follows the README's Prerequisites and Install steps in
+the container, as its `ubuntu` user. In place of Step One's clone, it copies
+in this folder's files, those Git tracks or would add, so it tests changes not
+yet pushed. The first run downloads the 5.1 GB CUDA installer into
+`.lxd-test-cache/`, once, and compiles everything, which takes a while. A
+setup that stops part way resumes where it stopped. `--fresh` deletes the
+container and starts again, and `--delete` deletes it.
+
+**The check.** The test then copies this folder's files in again, starts the
+miner with `./bin/end-user/run-treeminer.sh`, lets it mine for 20 seconds
+after its console comes up, and stops it with Ctrl+C (SIGINT). It passes when:
+
+- the log shows the address, the 1000/1000 developer fee, the GPU passing its
+  self-test, the console on `127.0.0.1` and a hashrate above zero, with no
+  `ERROR`, `FATAL` or `WARN` line apart from the miner's difficulty readings;
+- the console's `/stats` shows a hashrate above zero, the server up, no
+  durability failure, and the difficulty the server gave;
+- the miner exits cleanly;
+- every packet the container sent fits
+  [What Leaves the Machine](architecture.md#what-leaves-the-machine): DNS
+  lookups of `xenblocks.io` and `woodyminer.com`, plain-HTTP requests to
+  `xenblocks.io` for `/difficulty`, `/verify` and `/get_block`, HTTPS to
+  `woodyminer.com`, and nothing else. A `/difficulty` request must be
+  answered, and the stats service's name must be looked up.
+
+After setup, a run takes under a minute. The miner's log and the captured
+traffic are kept in `.lxd-test-cache/last-check/`, and the container is
+stopped at the end.
+
+**Whose address.** The miner mines for the project owner's address, at a
+developer fee of 1000/1000. At that fee every GPU batch is hashed for
+TreeMiner's developer address, and a find is credited to the address it was
+hashed for, so whoever runs the test, nothing is credited to the owner. The
+stats report still names the owner's address, with the container's machine
+id.
+
+**The GPU.** The build's tests and the startup check need the GPU's memory.
+When a miner is running on this computer, the test stops before each of them,
+says so, and exits with status 3; stop the miner and run the test again, and
+it picks up from there.
 
 ---
 
@@ -367,12 +451,12 @@ untested.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `Could not find toolchain file: .../vcpkg/scripts/buildsystems/vcpkg.cmake` | CMake run by hand, pointing at a vcpkg that isn't there, such as the `~/vcpkg` other guides assume | use `./build-treeminer.sh`, which passes the vcpkg in this folder |
+| `Could not find toolchain file: .../vcpkg/scripts/buildsystems/vcpkg.cmake` | CMake run by hand, pointing at a vcpkg that isn't there, such as the `~/vcpkg` other guides assume | use `./bin/end-user/build-treeminer.sh`, which passes the vcpkg in this folder |
 | `unable to find build program corresponding to "Ninja"` | Ninja not installed | `brew install ninja` |
 | `CMAKE_CUDA_COMPILER not set` | no CUDA toolkit | install it into `cuda-12.8/` ([Install](../README.md#install)); the script passes it to CMake |
 | `CMAKE_CXX_COMPILER not set` | usually a knock-on from a missing Ninja: CMake can't test compilers without a build program | install Ninja |
 | `missing .../cuda-12.8/bin/nvcc`, `missing .../vcpkg/vcpkg` or `missing /home/linuxbrew/.linuxbrew/bin/ninja` | `build-treeminer.sh` found a component missing | install that component ([Install](../README.md#install)) |
-| CMake says the `CMakeCache.txt` directory is different from where it was created | this folder was moved or renamed since the last build | `./build-treeminer.sh --fresh` |
+| CMake says the `CMakeCache.txt` directory is different from where it was created | this folder was moved or renamed since the last build | `./bin/end-user/build-treeminer.sh --fresh` |
 | `cuda_12.8.1_570.124.06_linux.run: 461: exec: -title: not found` | with no terminal attached and `DISPLAY` set, the installer tries to reopen itself in an xterm | add `--nox11` |
 | Nsight entries appear in the app menu | the CUDA installer adds launchers to `~/.local/share/applications/`, even for a toolkit-only install into a user folder | delete them if unwanted |
 | a vcpkg error about its baseline | TreeMiner now pins newer libraries than the vcpkg clone knows | `git -C vcpkg pull`, bootstrap again, rebuild |
@@ -392,8 +476,8 @@ untested.
 - **The GPU.** `nvidia-smi` shows temperature, power and memory, and
   `nvidia-smi dmon` prints them every second.
 - **Self-test failure.** If the startup CPU/CUDA self-test fails, the miner
-  refuses to mine. Rebuild with `./build-treeminer.sh --fresh`, then compare
-  hashes as in
+  refuses to mine. Rebuild with `./bin/end-user/build-treeminer.sh --fresh`,
+  then compare hashes as in
   [Comparing CPU and GPU Hashes](project-commands.md#comparing-cpu-and-gpu-hashes).
 - **A safe rehearsal.** Test mode runs the whole miner offline; see
   [Test Mode in a Scratch Folder](project-commands.md#test-mode-in-a-scratch-folder).
@@ -444,3 +528,16 @@ Libraries, all static, built by vcpkg at TreeMiner v1.4.1's pin:
 | secp256k1 | 0.7.1 | elliptic-curve signatures; TreeMiner's own port, with the recovery module |
 | sqlite3 | 3.53.4 | the find journal |
 | zlib, libuuid | 1.3.2, 1.0.3 | support libraries |
+
+Developer tools, for the [Pre-Merge Checks](#pre-merge-checks), each pinned
+by version and SHA-256 in `bin/dev/pre-merge-checks.sh`, and the
+[LXD Startup Test](#the-lxd-startup-test):
+
+| Tool | Version | Source |
+| --- | --- | --- |
+| ShellCheck | 0.12.0 | its GitHub release, in `.check-tools/` |
+| actionlint | 1.7.12 | its GitHub release, in `.check-tools/` |
+| zizmor | 1.33.1 | its GitHub release, in `.check-tools/` |
+| secretlint | 11.7.1 | its GitHub release, in `.check-tools/` |
+| actions/checkout | 6.1.0, pinned by commit | GitHub, in `.github/workflows/pre-merge-checks.yml` |
+| LXD | with CDI GPU passthrough | system, for the LXD startup test only |
