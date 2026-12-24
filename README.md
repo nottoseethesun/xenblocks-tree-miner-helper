@@ -13,12 +13,12 @@ address once the server accepts it. TreeMiner saves every find to a journal on
 disk before sending it, so finds made while the server is down are kept and
 sent when it comes back.
 
-This repository holds two scripts, which build and run the miner, and their
-docs. The [Install](#install) steps put everything else the miner needs into
-the same folder: the CUDA toolkit, vcpkg and the libraries it builds, and
-TreeMiner's source. Git ignores all of it. Only Ninja comes from Homebrew. The
-setup needs no `apt` or `sudo`, leaves the NVIDIA driver alone, and changes no
-shell configuration; see
+This repository holds three scripts, which build the miner, run it and keep
+it up to date, and their docs. The [Install](#install) steps put everything
+else the miner needs into the same folder: the CUDA toolkit, vcpkg and the
+libraries it builds, and TreeMiner's source. Git ignores all of it. Only Ninja
+comes from Homebrew. The setup needs no `apt` or `sudo`, leaves the NVIDIA
+driver alone, and changes no shell configuration; see
 [Minimal System Footprint](docs/architecture.md#minimal-system-footprint).
 
 ## Table of Contents
@@ -125,6 +125,15 @@ minutes; later builds reuse them from `vcpkg-cache/`. The miner lands in
 ---
 
 ## Start Mining
+
+First check for a newer TreeMiner. The script lists what's new and offers to
+update; see [Update](#update):
+
+```bash
+./check-for-treeminer-updates.sh
+```
+
+Then start mining:
 
 ```bash
 ./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90
@@ -301,7 +310,24 @@ follows the log of key events, such as each find.
 
 ## Update
 
-Stop the miner, then:
+Check for a newer TreeMiner with:
+
+```bash
+./check-for-treeminer-updates.sh
+```
+
+It asks GitHub for TreeMiner's new commits and lists them. If there are any, it
+asks `Update TreeMiner and build it now? [Y/n]`. Enter or `y` moves
+`tree_miner/` to GitHub's version and runs `./build-treeminer.sh`; `n` changes
+nothing. If the miner was built before the source's latest commit, as after an
+update whose build failed, it offers the build alone.
+
+Checking is safe while the miner runs, but the script asks only when no miner
+is running: the build replaces the miner, and its tests need GPU memory a
+running miner holds. To update, stop the miner with Ctrl+C, run the script,
+then start the miner again.
+
+To update by hand instead, stop the miner, then:
 
 ```bash
 git -C tree_miner pull
@@ -425,7 +451,7 @@ servers it talks to, and how the difficulty works — see
 decisions behind the build, how to validate a build, and troubleshooting —
 see **[`docs/engineering.md`](docs/engineering.md)**.
 
-**For every command** — the two scripts, the miner's flags, the checks and
+**For every command** — the three scripts, the miner's flags, the checks and
 the hash tools — see
 **[`docs/project-commands.md`](docs/project-commands.md)**.
 

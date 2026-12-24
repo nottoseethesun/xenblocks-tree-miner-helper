@@ -136,6 +136,7 @@ xenblocks-tree-miner-helper/
 ├── docs/                   ← architecture, engineering, project commands
 ├── build-treeminer.sh      ← builds and tests the miner
 ├── run-treeminer.sh        ← starts the miner from run/
+├── check-for-treeminer-updates.sh  ← checks GitHub for TreeMiner updates
 ├── LICENSE                 ← Apache License 2.0
 ├── .gitignore              ← keeps everything below out of Git
 ├── cuda-12.8/              ← NVIDIA CUDA 12.8.1 toolkit only (about 8.7 GB)

@@ -50,6 +50,7 @@ the script drops its own default for that flag. Both `--flag value` and
 | --- | --- |
 | `./run-treeminer.sh --help` | the script's usage line |
 | `./build-treeminer.sh --help` | the script's flags |
+| `./check-for-treeminer-updates.sh --help` | the script's usage |
 | `tree_miner/build/bin/xenblocksMiner --help` | every miner flag, including the experimental and platform-mode ones not listed below |
 | `tree_miner/build/bin/xenblocksMiner hash-help` | the hash tools and their flags |
 
@@ -149,7 +150,8 @@ and write no files.
 
 | Task | Command | Note |
 | --- | --- | --- |
-| Update TreeMiner | `git -C tree_miner pull && ./build-treeminer.sh` | Stop the miner first. |
+| Check for TreeMiner updates | `./check-for-treeminer-updates.sh` | Lists TreeMiner's new commits on GitHub. When there are any and no miner is running, asks whether to update and build: [Y/n]. See [Update](../README.md#update). |
+| Update TreeMiner by hand | `git -C tree_miner pull && ./build-treeminer.sh` | Stop the miner first. |
 | Update vcpkg | `git -C vcpkg pull && ./vcpkg/bootstrap-vcpkg.sh -disableMetrics` | Only when a TreeMiner update needs newer libraries; the build then stops with a vcpkg baseline error. |
 | Rebuild from scratch | `./build-treeminer.sh --fresh` | Keeps `vcpkg-cache/`, so the libraries aren't compiled again. Needed once after moving or renaming this folder. |
 | Uninstall | `cd .. && rm -rf xenblocks-tree-miner-helper && brew uninstall ninja` | Check for unsent finds first: this deletes the journal. |
