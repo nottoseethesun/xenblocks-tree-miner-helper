@@ -67,11 +67,13 @@ to do when something goes wrong.
 ## Quick Start
 
 1. Install: follow [Install](../README.md#install).
-2. `./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90` — mine,
+2. `./check-for-treeminer-updates.sh` — check for a newer TreeMiner, and
+   update to it if you choose; see [Update](../README.md#update).
+3. `./run-treeminer.sh 0xYourAddress --totalDevFee 50 --gpu-duty 90` — mine,
    with a 5% developer fee and the GPU about 90% busy.
-3. Open <http://127.0.0.1:42069> — the console.
-4. Ctrl+C — stop.
-5. `./build-treeminer.sh` — rebuild and test.
+4. Open <http://127.0.0.1:42069> — the console.
+5. Ctrl+C — stop.
+6. `./build-treeminer.sh` — rebuild and test.
 
 ---
 
@@ -323,7 +325,7 @@ address from the wallet rather than typing it.
 
 | Check | How | Pass |
 | --- | --- | --- |
-| TreeMiner's test suites | `./build-treeminer.sh` runs them after every build | all pass (32 suites as of TreeMiner v1.4.1) |
+| TreeMiner's test suites | `./build-treeminer.sh` runs them after every build | all pass (42 as of TreeMiner v1.4.1 + 4 commits, `d445807`; 32 at v1.4.1) |
 | CPU and GPU agree | [Comparing CPU and GPU Hashes](project-commands.md#comparing-cpu-and-gpu-hashes) | identical digests at every difficulty tried |
 | GPU speed | the GPU-speed row under [Checks and Diagnostics](project-commands.md#checks-and-diagnostics) | hashrate × difficulty steady across difficulties; see [Performance](#performance) |
 | The whole miner, offline | [Test Mode in a Scratch Folder](project-commands.md#test-mode-in-a-scratch-folder) | `GPU #0 Argon2 CPU/CUDA self-test passed.`, steady hashing, and a clean stop on Ctrl+C |
