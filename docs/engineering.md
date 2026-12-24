@@ -68,7 +68,7 @@ to do when something goes wrong.
 
 ## Quick Start
 
-1. Install: follow [Install](../README.md#install).
+1. Install: follow the README's [User](../README.md#user) install.
 2. `./bin/end-user/check-for-treeminer-updates.sh` — check for a newer
    TreeMiner, and update to it if you choose; see
    [Update](../README.md#update).
@@ -98,10 +98,10 @@ Every command, with its flags and an example, is in
 
 ## Installation Details
 
-The steps themselves are in the README's [Install](../README.md#install)
-section. This section explains each component: where it goes, how it is
-installed, and what to watch for. Paths are relative to this folder. Each
-choice follows the principle in
+The steps themselves are in the README's [User](../README.md#user) install.
+This section explains each component: where it goes, how it is installed, and
+what to watch for. Paths are relative to this folder. Each choice follows the
+principle in
 [Minimal System Footprint](architecture.md#minimal-system-footprint).
 
 | Component | Where | Size | How it is installed |
@@ -346,7 +346,9 @@ nothing, so a find made in a test run is never sent.
 `./bin/dev/pre-merge-checks.sh` runs four checks. GitHub runs the same script
 on every pull request and every push to `main`
 (`.github/workflows/pre-merge-checks.yml`), and shows its summary on the run's
-page.
+page. A repository ruleset makes it a required check: a pull request can merge
+into `main` only once it passes. The repository's admins can override that on
+a pull request.
 
 | Check | Version | What it checks |
 | --- | --- | --- |
@@ -371,14 +373,14 @@ SHA-256.
 
 ### The LXD Startup Test
 
-`./bin/dev/test-startup-in-lxd.sh` checks that the
-[Install](../README.md#install) steps work on a fresh machine, and that the
-miner then starts up normally. The machine is an LXD container running Ubuntu
-24.04, with this computer's NVIDIA GPU passed through as a CDI device. The
-test needs LXD, with the current user in the `lxd` group, and the NVIDIA
-driver.
+`./bin/dev/test-startup-in-lxd.sh` checks that the README's
+[User](../README.md#user) install works on a fresh machine, and that the miner
+then starts up normally. The machine is an LXD container running Ubuntu 24.04,
+with this computer's NVIDIA GPU passed through as a CDI device. The test needs
+the README's [Developer](../README.md#developer) install: LXD 5.21 or newer,
+with the current user in the `lxd` group, and the NVIDIA driver.
 
-**Setup.** The test follows the README's Prerequisites and Install steps in
+**Setup.** The test follows the README's Prerequisites and User install in
 the container, as its `ubuntu` user. In place of Step One's clone, it copies
 in this folder's files, those Git tracks or would add, so it tests changes not
 yet pushed. The first run downloads the 5.1 GB CUDA installer into
@@ -390,7 +392,7 @@ container and starts again, and `--delete` deletes it.
 miner with `./bin/end-user/run-treeminer.sh`, lets it mine for 20 seconds
 after its console comes up, and stops it with Ctrl+C (SIGINT). It passes when:
 
-- the log shows the address, the 1000/1000 developer fee, the GPU passing its
+- the log shows the test's address and developer fee, the GPU passing its
   self-test, the console on `127.0.0.1` and a hashrate above zero, with no
   `ERROR`, `FATAL` or `WARN` line apart from the miner's difficulty readings;
 - the console's `/stats` shows a hashrate above zero, the server up, no
@@ -415,13 +417,17 @@ After setup, a run takes under a minute. The miner's log and the captured
 traffic are kept in `.lxd-test-cache/last-check/`, and the container is
 stopped at the end.
 
-**Whose address.** The miner mines for the project owner's address, at a
-developer fee of 1000/1000. At that fee every GPU batch is hashed for the
+**Whose address.** By default the miner mines for the project owner's address,
+at a developer fee of 1000/1000. At that fee every GPU batch is hashed for the
 developer address built into the miner, the one TreeMiner kept from Woody
 Miner (see [Developer Fee](#developer-fee)), and a find is credited to the
 address it was hashed for. So whoever runs the test, nothing is credited to
-the owner. The stats report still names the owner's address, with the
-container's machine id.
+the owner. To test another address or fee, give them as for the run script:
+`./bin/dev/test-startup-in-lxd.sh 0xYourAddress --totalDevFee 50`. At a fee of
+N, N of every 1000 batches are hashed for the developer address, and the rest
+for the test's address. The address must be checksummed: the miner refuses any
+other, and the test then shows the end of its log. The stats report names the
+test's address, with the container's machine id.
 
 **The GPU.** The build's tests and the startup check need the GPU's memory.
 When a miner is running on this computer, the test stops before each of them,
@@ -462,9 +468,9 @@ untested.
 | --- | --- | --- |
 | `Could not find toolchain file: .../vcpkg/scripts/buildsystems/vcpkg.cmake` | CMake run by hand, pointing at a vcpkg that isn't there, such as the `~/vcpkg` other guides assume | use `./bin/end-user/build-treeminer.sh`, which passes the vcpkg in this folder |
 | `unable to find build program corresponding to "Ninja"` | Ninja not installed | `brew install ninja` |
-| `CMAKE_CUDA_COMPILER not set` | no CUDA toolkit | install it into `cuda-12.8/` ([Install](../README.md#install)); the script passes it to CMake |
+| `CMAKE_CUDA_COMPILER not set` | no CUDA toolkit | install it into `cuda-12.8/` ([User install](../README.md#user)); the script passes it to CMake |
 | `CMAKE_CXX_COMPILER not set` | usually a knock-on from a missing Ninja: CMake can't test compilers without a build program | install Ninja |
-| `missing .../cuda-12.8/bin/nvcc`, `missing .../vcpkg/vcpkg` or `missing /home/linuxbrew/.linuxbrew/bin/ninja` | `build-treeminer.sh` found a component missing | install that component ([Install](../README.md#install)) |
+| `missing .../cuda-12.8/bin/nvcc`, `missing .../vcpkg/vcpkg` or `missing /home/linuxbrew/.linuxbrew/bin/ninja` | `build-treeminer.sh` found a component missing | install that component ([User install](../README.md#user)) |
 | CMake says the `CMakeCache.txt` directory is different from where it was created | this folder was moved or renamed since the last build | `./bin/end-user/build-treeminer.sh --fresh` |
 | `cuda_12.8.1_570.124.06_linux.run: 461: exec: -title: not found` | with no terminal attached and `DISPLAY` set, the installer tries to reopen itself in an xterm | add `--nox11` |
 | Nsight entries appear in the app menu | the CUDA installer adds launchers to `~/.local/share/applications/`, even for a toolkit-only install into a user folder | delete them if unwanted |

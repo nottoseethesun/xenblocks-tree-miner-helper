@@ -30,10 +30,11 @@ disk before sending it, so finds made while the server is down are kept and
 sent when it comes back.
 
 This repository holds three scripts, in `bin/end-user/`, which build the
-miner, run it and keep it up to date, and their docs. The [Install](#install)
-steps put everything else the miner needs into this folder: the CUDA toolkit,
-vcpkg and the libraries it builds, and TreeMiner's source. Git ignores all of
-it. Only Ninja comes from Homebrew. The setup needs no `apt` or `sudo`, leaves
+miner, run it and keep it up to date; two more, in `bin/dev/`, which check
+changes to this project; and their docs. The [User](#user) install puts
+everything else the miner needs into this folder: the CUDA toolkit, vcpkg and
+the libraries it builds, and TreeMiner's source. Git ignores all of it. Only
+Ninja comes from Homebrew. The user install needs no `apt` or `sudo`, leaves
 the NVIDIA driver alone, and changes no shell configuration; see
 [Minimal System Footprint](docs/architecture.md#minimal-system-footprint).
 
@@ -42,6 +43,8 @@ the NVIDIA driver alone, and changes no shell configuration; see
 - [Overview](#overview)
 - [Prerequisites](#prerequisites)
 - [Install](#install)
+  - [User](#user)
+  - [Developer](#developer)
 - [Start Mining](#start-mining)
   - [Before the First Run](#before-the-first-run)
   - [What to Expect](#what-to-expect)
@@ -66,6 +69,8 @@ the NVIDIA driver alone, and changes no shell configuration; see
 
 ## Prerequisites
 
+These are for the [User](#user) install, which is all you need to mine.
+
 - An NVIDIA GPU with a driver that supports CUDA 12.8 or newer. `nvidia-smi`
   shows the highest CUDA version a driver supports.
 - 64-bit Linux with the system C++ compiler (`g++`), CMake 3.18 or newer, and
@@ -81,6 +86,12 @@ the NVIDIA driver alone, and changes no shell configuration; see
 ---
 
 ## Install
+
+The [User](#user) install builds the miner, and is all you need to mine. The
+[Developer](#developer) install adds what this project's own checks need, for
+changing the project; a user never needs it.
+
+### User
 
 **Step One** — Get this project, and run every later step from its folder:
 
@@ -137,6 +148,57 @@ minutes; later builds reuse them from `vcpkg-cache/`. The miner lands in
 `tree_miner/build/bin/xenblocksMiner`. Why a script instead of the plain
 `cmake` commands in TreeMiner's docs:
 [A Brew-Free Build Environment](docs/engineering.md#a-brew-free-build-environment).
+
+### Developer
+
+For changing this project. The checks need only this project's folder, from
+the user install's Step One: the rest of the user install is for mining, and
+the startup test sets up its own copy in a container. That test needs
+[LXD](https://canonical.com/lxd), which runs the container, and LXD, unlike
+the user install, needs `sudo`.
+
+LXD comes installed only on Ubuntu Server's cloud images. Elsewhere, Ubuntu
+Desktop and Debian included, install it as below; LXD's
+[install guide](https://canonical.com/lxd/docs/latest/installing/) covers
+other systems, and what they need first, such as `snapd`. Debian's own `lxd`
+package won't do: it is LXD 5.0, from before LXD could pass a GPU through to
+a container by CDI. Where LXD is already installed and set up, skip to Step
+Four. The steps follow LXD's
+[first steps](https://canonical.com/lxd/docs/latest/tutorial/first_steps/).
+
+**Step One** — Install LXD:
+
+```bash
+sudo snap install lxd
+```
+
+**Step Two** — Let your user run LXD, and start a shell in its group:
+
+```bash
+sudo usermod -aG lxd "$USER"
+newgrp lxd
+```
+
+**Step Three** — Set LXD up with its defaults:
+
+```bash
+lxd init --minimal
+```
+
+**Step Four** — Run the checks; [Test](#test) says what each one covers:
+
+```bash
+./bin/dev/pre-merge-checks.sh
+./bin/dev/test-startup-in-lxd.sh
+```
+
+The pre-merge checks run on x86-64 Linux and install nothing: their first run
+downloads ShellCheck, actionlint, zizmor and secretlint into `.check-tools/`,
+each checked against its SHA-256. The startup test's first run downloads the
+5.1 GB CUDA installer into `.lxd-test-cache/` and sets up its container, which
+takes a while and about 20 GB of disk; after that, a run takes under a minute.
+LXD passes the GPU through with its own CDI support, which needs only the
+NVIDIA driver.
 
 ---
 
@@ -377,12 +439,15 @@ Deleting `run/` deletes any that are.
 
 **Step Two** — Stop the miner with Ctrl+C.
 
-**Step Three** — If you ran the LXD startup test (see [Test](#test)), delete
-its container, which LXD keeps outside this folder:
+**Step Three** — If you did the [Developer](#developer) install, delete the
+startup test's container, which LXD keeps outside this folder:
 
 ```bash
 ./bin/dev/test-startup-in-lxd.sh --delete
 ```
+
+LXD stays installed. If nothing else uses it, `sudo snap remove lxd` removes
+it, with every container it holds.
 
 **Step Four** — Delete this folder, and Ninja if nothing else uses it:
 
@@ -392,9 +457,9 @@ rm -rf xenblocks-tree-miner-helper
 brew uninstall ninja
 ```
 
-The setup changes nothing else on the system, apart from what the CUDA
-installer leaves behind: its log, `/tmp/cuda-installer.log`, and the Nsight
-launchers described under [Install](#install), if you kept them.
+The user install changes nothing else on the system, apart from what the
+CUDA installer leaves behind: its log, `/tmp/cuda-installer.log`, and the
+Nsight launchers described under [User](#user), if you kept them.
 
 ---
 
@@ -443,19 +508,25 @@ build. To check the GPU without mining (that its hashes match the CPU's, and
 how fast it is), see
 [Checks and Diagnostics](docs/project-commands.md#checks-and-diagnostics).
 
-Two more checks, in `bin/dev/`, are for changes to this project:
+Two more checks, in `bin/dev/`, are for changes to this project, and need
+the [Developer](#developer) install:
 
 - `./bin/dev/pre-merge-checks.sh` runs ShellCheck on the shell scripts,
   actionlint and zizmor on the GitHub workflows, and secretlint's secret scan
   on every text file. GitHub runs it on every pull request and every push to
-  `main`.
-- `./bin/dev/test-startup-in-lxd.sh` follows the [Install](#install) steps on
-  a fresh Ubuntu 24.04 in an LXD container with this computer's GPU. Then it
-  starts the miner with a 100% developer fee, so every find is credited to
-  the developer address built into the miner
-  ([Developer Fee](docs/engineering.md#developer-fee)), and checks its log,
-  its console and the network traffic it sends. After the first run, which
-  installs everything, it takes under a minute.
+  `main`, and a pull request can merge only once it passes.
+- `./bin/dev/test-startup-in-lxd.sh` follows the [User](#user) install on a
+  fresh Ubuntu 24.04 in an LXD container with this computer's GPU. Then it
+  starts the miner, and checks its log, its console and the network traffic
+  it sends. After the first run, which installs everything, it takes under a
+  minute. By default the miner runs at a 100% developer fee, so every find is
+  credited to the developer address built into the miner
+  ([Developer Fee](docs/engineering.md#developer-fee)). To test your own
+  address and fee, give them as you would to the run script:
+
+  ```bash
+  ./bin/dev/test-startup-in-lxd.sh 0xYourAddress --totalDevFee 50
+  ```
 
 Details: [Validating a Build](docs/engineering.md#validating-a-build).
 

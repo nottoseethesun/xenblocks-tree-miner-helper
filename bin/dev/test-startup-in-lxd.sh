@@ -3,7 +3,7 @@
 # starts up normally. The machine is an LXD container with this computer's
 # NVIDIA GPU passed through.
 #
-# Setup follows the README's Prerequisites and Install steps in the container,
+# Setup follows the README's Prerequisites and User install in the container,
 # as its ubuntu user: the packages they name, Homebrew and Ninja, TreeMiner's
 # source, the CUDA 12.8 toolkit, vcpkg, and ./bin/end-user/build-treeminer.sh.
 # In place of Step One's clone, this folder's files are copied in, so the test
@@ -14,7 +14,7 @@
 # The startup check then copies this folder's files in again, starts the miner
 # with ./bin/end-user/run-treeminer.sh, lets it mine for 20 seconds after its
 # console comes up, and stops it with Ctrl+C (SIGINT). It passes when:
-#   - the log shows the address, the 1000/1000 developer fee, the GPU passing
+#   - the log shows the test's address and developer fee, the GPU passing
 #     its self-test, the console starting and a hashrate above zero, and no
 #     ERROR, FATAL or WARN line apart from the miner's difficulty readings;
 #   - the console's /stats shows a hashrate above zero, the server up, no
@@ -31,33 +31,47 @@
 # and the miner's log and the captured traffic are copied to
 # .lxd-test-cache/last-check/.
 #
-# The miner mines for the address below, the project owner's, at a developer
+# By default the miner mines for the project owner's address, at a developer
 # fee of 1000/1000: every GPU batch is hashed for the developer address built
 # into the miner, which TreeMiner kept from Woody Miner (see Developer Fee in
 # docs/engineering.md), so nothing is credited to the owner, whoever runs the
-# test. The stats report does name the owner's address, with the container's
-# machine id.
+# test. An address and --totalDevFee N, given as for run-treeminer.sh, change
+# them: at a fee of N, N of every 1000 batches are hashed for the developer
+# address, and the rest for the test's address. The stats report names the
+# test's address, with the container's machine id.
 #
 # The build's tests and the startup check need the GPU's memory, which a miner
 # running on this computer holds. Before each of them the test stops if a miner
 # is running, and says so; the setup steps before them go ahead.
 #
-# Usage: ./bin/dev/test-startup-in-lxd.sh [--fresh | --delete]
+# Usage: ./bin/dev/test-startup-in-lxd.sh [0xAddress] [--totalDevFee N]
+#                                         [--fresh | --delete]
 
 # -E passes main's ERR trap on to every function, so any failure exits with 1.
 set -Eeuo pipefail
 
-readonly USAGE="Usage: ./bin/dev/test-startup-in-lxd.sh [--fresh | --delete]
+# What the miner mines for when the command line doesn't say: the project
+# owner's address, at a developer fee of 1000/1000.
+readonly DEFAULT_ADDRESS=0x08a022Ed161d00653e52d730Aa85b1861cD763D6
+readonly DEFAULT_DEV_FEE=1000
+readonly USAGE="Usage: ./bin/dev/test-startup-in-lxd.sh [0xAddress] [--totalDevFee N]
+                                        [--fresh | --delete]
 Sets the helper up in an LXD container with this computer's NVIDIA GPU, as the
-README's Install steps do, then checks that the miner starts up normally.
-  --fresh   delete the test's container first, and set it up again
-  --delete  delete the test's container, and stop; the download cache stays
+README's User install does, then checks that the miner starts up normally.
+  0xAddress        the address to mine for, checksummed, as for the run
+                   script (default: $DEFAULT_ADDRESS)
+  --totalDevFee N  the developer fee in thousandths, as for the run script
+                   (default: $DEFAULT_DEV_FEE, so every batch is hashed for the
+                   developer address built into the miner)
+  --fresh          delete the test's container first, and set it up again
+  --delete         delete the test's container, and stop; the download cache
+                   stays
 Exit status: 0 passed, 1 failed, 2 bad usage, 3 a miner on this computer
 holds the GPU."
 
 readonly CONTAINER=xenblocks-helper-startup-test
 readonly IMAGE=ubuntu:24.04
-# The image's own user, who follows the Install steps and runs the miner.
+# The image's own user, who follows the User install and runs the miner.
 readonly USER_ID=1000
 readonly USER_HOME=/home/ubuntu
 readonly PROJECT=/home/ubuntu/xenblocks-tree-miner-helper
@@ -66,8 +80,6 @@ readonly STEPS_DONE=/var/lib/xenblocks-helper-test
 # The startup check's files in the container: the miner's log and exit
 # status, and the captured traffic.
 readonly CHECK_DIR=/tmp/startup-check
-readonly MINER_ADDRESS=0x08a022Ed161d00653e52d730Aa85b1861cD763D6
-readonly DEV_FEE=1000
 readonly RUN_SECONDS=20
 # Seconds to wait for the console to come up, and for the miner to stop.
 readonly STARTUP_LIMIT=120
@@ -354,14 +366,14 @@ capture_stopped() {
     ! as_root pgrep -x tcpdump
 }
 
-# Starts the miner in the background as the README does, with the test's
-# address and fee. Its output goes to miner.log, and its exit status to
+# Starts the miner in the background as the README does, for address $1 at
+# developer fee $2. Its output goes to miner.log, and its exit status to
 # miner.status once it ends.
 start_miner() {
-    local run
+    local address=$1 fee=$2 run
     # shellcheck disable=SC2016  # $? belongs to the inner shell
     printf -v run 'cd %q && ./bin/end-user/run-treeminer.sh %q --totalDevFee %q >%q 2>&1; echo $? >%q' \
-        "$PROJECT" "$MINER_ADDRESS" "$DEV_FEE" "$CHECK_DIR/miner.log" "$CHECK_DIR/miner.status"
+        "$PROJECT" "$address" "$fee" "$CHECK_DIR/miner.log" "$CHECK_DIR/miner.status"
     as_user "setsid bash -c $(printf %q "$run") </dev/null >/dev/null 2>&1 &"
 }
 
@@ -411,13 +423,13 @@ packets() {
         -T fields -E separator='|' "${args[@]}" 2>/dev/null
 }
 
-# Records what the log shows.
+# Records what log $1 shows, for address $2 at developer fee $3.
 check_log() {
-    local log=$1 rate unexpected
-    expect "log: the developer fee is $DEV_FEE/1000" \
-        grep -qxF "Total developer fee set to: $DEV_FEE" <<<"$log"
-    expect "log: logged in as $MINER_ADDRESS" \
-        grep -qF "Logged in as $MINER_ADDRESS. Devfee set at $DEV_FEE/1000." <<<"$log"
+    local log=$1 address=$2 fee=$3 rate unexpected
+    expect "log: the developer fee is $fee/1000" \
+        grep -qxF "Total developer fee set to: $fee" <<<"$log"
+    expect "log: logged in as $address" \
+        grep -qF "Logged in as $address. Devfee set at $fee/1000." <<<"$log"
     expect "log: the GPU passed its Argon2 self-test" \
         grep -qE '^GPU #[0-9]+ Argon2 CPU/CUDA self-test passed\.$' <<<"$log"
     expect "log: the console came up on 127.0.0.1 only" \
@@ -570,19 +582,24 @@ check_traffic() {
     fi
 }
 
-# The startup check: runs the miner, and records what the log, the console
-# and the traffic show. Copies the log and the capture to $1.
+# The startup check: runs the miner for address $2 at developer fee $3, and
+# records what the log, the console and the traffic show. Copies the log and
+# the capture to $1.
 startup_check() {
-    local keep=$1 stats='' status log server_difficulty
-    echo "== Startup check: mining for $RUN_SECONDS seconds after the console is up"
+    local keep=$1 address=$2 fee=$3 stats='' status log server_difficulty
+    echo "== Startup check: mining for $RUN_SECONDS seconds after the console is up,"
+    echo "   for $address at a developer fee of $fee/1000"
     prepare_check
     start_capture
-    start_miner
+    start_miner "$address" "$fee"
     if wait_for_console; then
         sleep "$RUN_SECONDS"
         stats=$(as_root curl -fsS -m 5 "$CONSOLE/stats" 2>/dev/null) || stats=
     else
         fail "the console came up within $STARTUP_LIMIT seconds"
+        # Such as a miner that refused its address and stopped.
+        echo "The console didn't come up. The end of the miner's log:"
+        { miner_log || true; } | tail -n 5 | sed 's/^/    /'
     fi
     status=$(stop_miner)
     as_root pkill -INT -x tcpdump || true
@@ -594,7 +611,7 @@ startup_check() {
     as_root cat "$CHECK_DIR/traffic.pcap" >"$keep/traffic.pcap" || true
 
     log=$(miner_log) || log=
-    check_log "$log"
+    check_log "$log" "$address" "$fee"
     expect "the miner stopped cleanly on Ctrl+C (exit status $status)" test "$status" = 0
     server_difficulty=$(packets 'http.response && http.response_for.uri contains "/difficulty"' \
         json.value.string | tail -n 1) || server_difficulty=
@@ -612,14 +629,30 @@ cleanup() {
 }
 
 main() {
-    local mode=test arg
-    for arg in "$@"; do
-        case $arg in
+    local mode=test address=$DEFAULT_ADDRESS fee=$DEFAULT_DEV_FEE
+    while (($# > 0)); do
+        case $1 in
             --fresh) mode=fresh ;;
             --delete) mode=delete ;;
+            --totalDevFee)
+                if (($# < 2)) || [[ ! $2 =~ ^[0-9]{1,4}$ ]] || ((10#$2 > 1000)); then
+                    echo "--totalDevFee needs a whole number from 0 to 1000 (thousandths)" >&2
+                    return 2
+                fi
+                fee=$((10#$2))
+                shift
+                ;;
+            0x*)
+                if [[ ! $1 =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+                    echo "not an address: $1 (it needs 0x and 40 hexadecimal digits)" >&2
+                    return 2
+                fi
+                address=$1
+                ;;
             -h | --help) echo "$USAGE"; return 0 ;;
-            *) echo "unknown option: $arg" >&2; echo "$USAGE" >&2; return 2 ;;
+            *) echo "unknown option: $1" >&2; echo "$USAGE" >&2; return 2 ;;
         esac
+        shift
     done
     if ! command -v lxc >/dev/null; then
         echo "This test needs LXD's lxc command, and the NVIDIA driver on this computer." >&2
@@ -664,7 +697,7 @@ main() {
     fi
 
     local results=() result failed=0
-    startup_check "$cache/last-check"
+    startup_check "$cache/last-check" "$address" "$fee"
     echo
     echo "Startup check:"
     printf '  %s\n' "${results[@]}"

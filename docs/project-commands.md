@@ -157,18 +157,19 @@ and write no files.
 | Update TreeMiner by hand | `git -C tree_miner pull && ./bin/end-user/build-treeminer.sh` | Stop the miner first. |
 | Update vcpkg | `git -C vcpkg pull && ./vcpkg/bootstrap-vcpkg.sh -disableMetrics` | Only when a TreeMiner update needs newer libraries; the build then stops with a vcpkg baseline error. |
 | Rebuild from scratch | `./bin/end-user/build-treeminer.sh --fresh` | Keeps `vcpkg-cache/`, so the libraries aren't compiled again. Needed once after moving or renaming this folder. |
-| Uninstall | `cd .. && rm -rf xenblocks-tree-miner-helper && brew uninstall ninja` | Check for unsent finds first: this deletes the journal. If you ran the LXD startup test, run `./bin/dev/test-startup-in-lxd.sh --delete` first. |
+| Uninstall | `cd .. && rm -rf xenblocks-tree-miner-helper && brew uninstall ninja` | Check for unsent finds first: this deletes the journal. If you did the [Developer](../README.md#developer) install, run `./bin/dev/test-startup-in-lxd.sh --delete` first. |
 
 ---
 
 ## Developer Commands
 
-For changes to this project; mining needs neither of them.
+For changes to this project; mining needs neither of them. They need the
+README's [Developer](../README.md#developer) install.
 
 | Command | Flags | Description | Example |
 | --- | --- | --- | --- |
 | `./bin/dev/pre-merge-checks.sh` | `--help`/`-h` | Run ShellCheck, actionlint, zizmor and secretlint, the checks GitHub runs on every pull request and every push to `main`. The first run downloads their pinned programs into `.check-tools/`. Exits with status 1 if any check fails. See [Pre-Merge Checks](engineering.md#pre-merge-checks). | `./bin/dev/pre-merge-checks.sh` |
-| `./bin/dev/test-startup-in-lxd.sh` | `--fresh`, `--delete`, `--help`/`-h` | Follow the Install steps in an LXD container with this computer's GPU, then run the miner for 20 seconds and check its log, its console and the network traffic it sends. `--fresh` deletes the container and sets it up again; `--delete` deletes it. Exit status: 0 passed, 1 failed, 2 bad usage, 3 a miner on this computer holds the GPU. See [The LXD Startup Test](engineering.md#the-lxd-startup-test). | `./bin/dev/test-startup-in-lxd.sh` · `./bin/dev/test-startup-in-lxd.sh --fresh` · `./bin/dev/test-startup-in-lxd.sh --delete` |
+| `./bin/dev/test-startup-in-lxd.sh` | `0xAddress`, `--totalDevFee N`, `--fresh`, `--delete`, `--help`/`-h` | Follow the User install in an LXD container with this computer's GPU, then run the miner for 20 seconds and check its log, its console and the network traffic it sends. It mines for `0xAddress` at `--totalDevFee N`, as the run script does; by default for the project owner's address at 1000, so every batch is hashed for the developer address built into the miner. `--fresh` deletes the container and sets it up again; `--delete` deletes it. Exit status: 0 passed, 1 failed, 2 bad usage, 3 a miner on this computer holds the GPU. See [The LXD Startup Test](engineering.md#the-lxd-startup-test). | `./bin/dev/test-startup-in-lxd.sh` · `./bin/dev/test-startup-in-lxd.sh 0xYourAddress --totalDevFee 50` · `./bin/dev/test-startup-in-lxd.sh --fresh` · `./bin/dev/test-startup-in-lxd.sh --delete` |
 
 ---
 

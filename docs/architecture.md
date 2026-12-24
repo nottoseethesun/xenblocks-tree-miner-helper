@@ -76,6 +76,11 @@ launchers in `~/.local/share/applications/` and a log in `/tmp`.
 The cost is space: the CUDA toolkit lives in this folder, about 8.7 GB,
 rather than being shared by the whole system.
 
+All of this is the user install. The README's
+[Developer](../README.md#developer) install, needed only to change this
+project, adds LXD for the startup test: a system service, installed with
+`sudo`, whose container lives outside this folder.
+
 ---
 
 ## The Two Halves
